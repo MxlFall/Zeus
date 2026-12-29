@@ -20,6 +20,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvPath: TextView
     private lateinit var tvEmpty: TextView
     private var adapter: FileAdapter? = null
+    private lateinit var permissionsHelper: PermissionsHelper
 
     private val reqOpenFolder = 1001
     private val reqExtractZip = 1002
@@ -27,6 +28,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        permissionsHelper = PermissionsHelper(this)
 
         fileList = findViewById(R.id.fileList)
         tvPath = findViewById(R.id.tvPath)
@@ -53,6 +55,39 @@ class MainActivity : AppCompatActivity() {
         }
 
         applySavedTheme()
+        requestEssentialPermissions()
+    }
+
+    // ---------- Permissões em runtime ----------
+    // Fluxo escalonado: mídia -> notificações -> acesso completo a arquivos.
+    private fun requestEssentialPermissions() {
+        if (!permissionsHelper.hasMediaPermissions()) {
+            permissionsHelper.requestMediaPermissions { granted ->
+                if (!granted) toast("Permissão de mídia negada — alguns recursos limitados")
+                requestNotificationsThenStorage()
+            }
+        } else {
+            requestNotificationsThenStorage()
+        }
+    }
+
+    private fun requestNotificationsThenStorage() {
+        if (!permissionsHelper.hasNotificationsPermission()) {
+            permissionsHelper.requestNotifications { /* opcional */ requestStorageHint() }
+        } else {
+            requestStorageHint()
+        }
+    }
+
+    private fun requestStorageHint() {
+        if (!permissionsHelper.hasAllFilesAccess()) {
+            toast("Para acesso completo a arquivos, habilite 'Permitir acesso a todos os arquivos' nas configurações.")
+        }
+    }
+
+    /** Redireciona para a tela de acesso completo a arquivos. */
+    fun openAllFilesSettings() {
+        permissionsHelper.requestAllFilesAccess()
     }
 
     // ---------- Theme ----------
