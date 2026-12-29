@@ -294,6 +294,8 @@ class MainActivity : AppCompatActivity() {
         pushRecent(name)
         val lower = name.lowercase()
 
+        // PSD (imagem composta)
+        if (lower.endsWith(".psd")) { copyToCacheAndOpen(file, name, PsdViewerActivity::class.java); return }
         // EPUB
         if (lower.endsWith(".epub")) { copyToCacheAndOpen(file, name, EpubViewerActivity::class.java); return }
         // CBZ
