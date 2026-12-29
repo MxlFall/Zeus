@@ -101,6 +101,10 @@
             android:name=".MarkdownActivity"
             android:exported="false" />
 
+        <activity
+            android:name=".ComicViewerActivity"
+            android:exported="false" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

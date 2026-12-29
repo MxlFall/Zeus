@@ -304,8 +304,32 @@ class MainActivity : AppCompatActivity() {
     private fun openFile(file: DocumentFile) {
         val name = file.name ?: return
         pushRecent(name)
+        val lower = name.lowercase()
+        // Visualizador de quadrinhos CBZ (CBR requer lib RAR no futuro)
+        if (lower.endsWith(".cbz")) {
+            Thread {
+                val tmp = File(cacheDir, name)
+                contentResolver.openInputStream(file.uri)?.use { input ->
+                    tmp.outputStream().use { output -> input.copyTo(output) }
+                }
+                runOnUiThread {
+                    startActivity(Intent(this, ComicViewerActivity::class.java).apply {
+                        putExtra("file_path", tmp.absolutePath)
+                    })
+                }
+            }.start()
+            return
+        }
+        // Visualizador SVG (WebView)
+        if (lower.endsWith(".svg")) {
+            startActivity(Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(file.uri, "image/svg+xml")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            })
+            return
+        }
         // Editor Markdown interno para .md/.markdown
-        if (name.lowercase().endsWith(".md") || name.lowercase().endsWith(".markdown")) {
+        if (lower.endsWith(".md") || lower.endsWith(".markdown")) {
             // Copia para cache para edição via FileProvider
             Thread {
                 val tmp = File(cacheDir, name)
