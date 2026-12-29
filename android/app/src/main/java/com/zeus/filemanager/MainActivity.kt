@@ -113,6 +113,9 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnUsb).setOnClickListener {
             startActivity(Intent(this, UsbActivity::class.java))
         }
+        findViewById<Button>(R.id.btnCast).setOnClickListener {
+            startActivity(Intent(this, CastActivity::class.java))
+        }
 
         // Ações de arquivo
         findViewById<Button>(R.id.btnAnalyze).setOnClickListener { analyzeCurrentFolder() }

@@ -141,6 +141,10 @@
             android:name=".Model3DViewerActivity"
             android:exported="false" />
 
+        <activity
+            android:name=".CastActivity"
+            android:exported="false" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
