@@ -304,6 +304,22 @@ class MainActivity : AppCompatActivity() {
     private fun openFile(file: DocumentFile) {
         val name = file.name ?: return
         pushRecent(name)
+        // Editor Markdown interno para .md/.markdown
+        if (name.lowercase().endsWith(".md") || name.lowercase().endsWith(".markdown")) {
+            // Copia para cache para edição via FileProvider
+            Thread {
+                val tmp = File(cacheDir, name)
+                contentResolver.openInputStream(file.uri)?.use { input ->
+                    tmp.outputStream().use { output -> input.copyTo(output) }
+                }
+                runOnUiThread {
+                    startActivity(Intent(this, MarkdownActivity::class.java).apply {
+                        putExtra("file_path", tmp.absolutePath)
+                    })
+                }
+            }.start()
+            return
+        }
         val mime = file.type
         val viewIntent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(currentDirUri(file), mime)
