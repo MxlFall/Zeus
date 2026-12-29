@@ -404,6 +404,7 @@ class MainActivity : AppCompatActivity() {
 
     // ---------- Compartilhar ----------
     private fun shareFile(file: File, mime: String) {
+        DownloadManager(this).recordDownload(file.name, file.absolutePath)
         val uri = androidx.core.content.FileProvider.getUriForFile(
             this, "$packageName.fileprovider", file)
         val intent = Intent(Intent.ACTION_SEND).apply {
