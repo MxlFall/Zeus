@@ -1,8 +1,10 @@
 package com.zeus.filemanager
 
+import android.app.AlertDialog
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.text.InputType
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
 import androidx.documentfile.provider.DocumentFile
@@ -21,6 +23,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvEmpty: TextView
     private var adapter: FileAdapter? = null
     private lateinit var permissionsHelper: PermissionsHelper
+
+    // Clipboard para copiar/mover (SAF)
+    private data class ClipItem(val file: DocumentFile, val move: Boolean)
+    private val clipboard = mutableListOf<ClipItem>()
 
     private val reqOpenFolder = 1001
     private val reqExtractZip = 1002
@@ -46,6 +52,14 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnCloud).setOnClickListener {
             startActivity(Intent(this, CloudActivity::class.java))
         }
+
+        // Ações de arquivo
+        findViewById<Button>(R.id.btnNewFolder).setOnClickListener { promptCreateFolder() }
+        findViewById<Button>(R.id.btnCopy).setOnClickListener { copySelected(move = false) }
+        findViewById<Button>(R.id.btnMove).setOnClickListener { copySelected(move = true) }
+        findViewById<Button>(R.id.btnPaste).setOnClickListener { pasteClipboard() }
+        findViewById<Button>(R.id.btnRename).setOnClickListener { promptRenameSelected() }
+        findViewById<Button>(R.id.btnDelete).setOnClickListener { confirmDeleteSelected() }
         findViewById<Button>(R.id.btnTheme).setOnClickListener { toggleTheme() }
 
         fileList.setOnItemClickListener { _, _, position, _ ->
@@ -255,6 +269,129 @@ class MainActivity : AppCompatActivity() {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         startActivity(Intent.createChooser(intent, "Compartilhar"))
+    }
+
+    // ---------- Ações de arquivo (SAF / DocumentFile) ----------
+
+    private fun selectedFiles(): List<DocumentFile> {
+        val dir = currentDir ?: return emptyList()
+        return dir.listFiles().filter { !it.isDirectory && it.name in selected }
+    }
+
+    private fun showTextInputDialog(title: String, prefill: String, onConfirm: (String) -> Unit) {
+        val input = EditText(this).apply {
+            setText(prefill)
+            inputType = InputType.TYPE_CLASS_TEXT
+            setSelection(prefill.length)
+        }
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setView(input)
+            .setPositiveButton("OK") { _, _ ->
+                val value = input.text.toString().trim()
+                if (value.isNotEmpty()) onConfirm(value)
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    private fun promptCreateFolder() {
+        val dir = currentDir ?: run { toast("Abra uma pasta primeiro"); return }
+        showTextInputDialog("Nome da nova pasta", "Nova Pasta") { name ->
+            try {
+                dir.createDirectory(name)
+                refreshList()
+                toast("Pasta criada: $name")
+            } catch (e: Exception) { toast("Erro: ${e.message}") }
+        }
+    }
+
+    private fun copySelected(move: Boolean) {
+        val files = selectedFiles()
+        if (files.isEmpty()) { toast("Selecione ao menos um arquivo"); return }
+        clipboard.clear()
+        files.forEach { clipboard.add(ClipItem(it, move)) }
+        selected.clear()
+        refreshList()
+        toast("${files.size} item(ns) para ${if (move) "mover" else "copiar"}. Navegue e toque em Colar.")
+    }
+
+    private fun pasteClipboard() {
+        val destDir = currentDir ?: run { toast("Abra uma pasta de destino"); return }
+        if (clipboard.isEmpty()) { toast("Clipboard vazio"); return }
+        val items = clipboard.toList()
+        toast("Colando ${items.size} item(ns)...")
+        Thread {
+            var ok = 0
+            items.forEach { clip ->
+                try {
+                    copyDocumentRecursive(clip.file, destDir)
+                    if (clip.move) deleteRecursive(clip.file)
+                    ok++
+                } catch (e: Exception) { /* continua */ }
+            }
+            runOnUiThread {
+                if (items.all { it.move }) clipboard.clear()
+                refreshList()
+                toast("Colado: $ok/${items.size} item(ns)")
+            }
+        }.start()
+    }
+
+    private fun promptRenameSelected() {
+        val files = selectedFiles()
+        if (files.size != 1) { toast("Selecione exatamente um arquivo para renomear"); return }
+        val file = files[0]
+        showTextInputDialog("Novo nome", file.name ?: "") { newName ->
+            try {
+                file.renameTo(newName)
+                selected.clear()
+                refreshList()
+                toast("Renomeado para: $newName")
+            } catch (e: Exception) { toast("Erro: ${e.message}") }
+        }
+    }
+
+    private fun confirmDeleteSelected() {
+        val files = selectedFiles()
+        if (files.isEmpty()) { toast("Selecione ao menos um arquivo"); return }
+        AlertDialog.Builder(this)
+            .setTitle("Excluir ${files.size} item(ns)?")
+            .setMessage("Esta ação não pode ser desfeita.")
+            .setPositiveButton("Excluir") { _, _ ->
+                Thread {
+                    files.forEach { runCatching { deleteRecursive(it) } }
+                    runOnUiThread {
+                        selected.clear()
+                        refreshList()
+                        toast("Exclusão concluída")
+                    }
+                }.start()
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    // Copia um DocumentFile (recursivamente se for pasta) para o diretório de destino.
+    private fun copyDocumentRecursive(src: DocumentFile, destDir: DocumentFile) {
+        if (src.isDirectory) {
+            val newDir = destDir.createDirectory(src.name ?: "pasta")
+            src.listFiles().forEach { copyDocumentRecursive(it, newDir) }
+        } else {
+            val newFile = destDir.createFile(
+                src.type ?: "application/octet-stream", src.name ?: "arquivo")
+            contentResolver.openInputStream(src.uri)?.use { input ->
+                contentResolver.openOutputStream(newFile.uri)?.use { output ->
+                    input.copyTo(output)
+                }
+            }
+        }
+    }
+
+    // Exclui um DocumentFile recursivamente.
+    private fun deleteRecursive(doc: DocumentFile) {
+        if (doc.isDirectory) doc.listFiles().forEach { deleteRecursive(it) }
+        doc.delete()
     }
 
     private fun toast(msg: String) {
