@@ -3,6 +3,13 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// Carrega propriedades de signing de local.properties (nao commitado)
+val localProperties = java.util.Properties()
+val localPropertiesFile = rootDir.parentFile.parentFile.resolve("local.properties")
+if (localPropertiesFile.exists()) {
+    localPropertiesFile.inputStream().use { localProperties.load(it) }
+}
+
 android {
     namespace = "com.zeus.filemanager"
     compileSdk = 36
@@ -15,10 +22,36 @@ android {
         versionName = "1.0"
     }
 
+    signingConfigs {
+        create("release") {
+            val keystorePath = localProperties.getProperty("ZEUS_KEYSTORE_PATH")
+                ?: System.getenv("ZEUS_KEYSTORE_PATH")
+            val keystorePassword = localProperties.getProperty("ZEUS_KEYSTORE_PASSWORD")
+                ?: System.getenv("ZEUS_KEYSTORE_PASSWORD")
+            val keyAlias = localProperties.getProperty("ZEUS_KEY_ALIAS")
+                ?: System.getenv("ZEUS_KEY_ALIAS")
+            val keyPassword = localProperties.getProperty("ZEUS_KEY_PASSWORD")
+                ?: System.getenv("ZEUS_KEY_PASSWORD")
+
+            if (keystorePath != null && keystorePassword != null && keyAlias != null) {
+                storeFile = java.io.File(keystorePath)
+                storePassword = keystorePassword
+                this.keyAlias = keyAlias
+                this.keyPassword = keyPassword ?: keystorePassword
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Usa signingConfig release se as propriedades estiverem configuradas
+            val keystorePath = localProperties.getProperty("ZEUS_KEYSTORE_PATH")
+                ?: System.getenv("ZEUS_KEYSTORE_PATH")
+            if (keystorePath != null) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
     compileOptions {
