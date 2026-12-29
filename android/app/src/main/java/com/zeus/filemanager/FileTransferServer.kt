@@ -70,7 +70,7 @@ class FileTransferServer(private val context: Context) {
     }
 
     private fun buildListing(rootDir: File): String {
-        val files = rootDir.listFiles()?.sortedBy { it.name } ?: emptyArray()
+        val files: Array<File> = rootDir.listFiles()?.sortedBy { it.name }?.toTypedArray() ?: emptyArray()
         val items = files.joinToString("") { f ->
             if (f.isDirectory) "<li>📁 ${f.name}/</li>"
             else "<li>📄 <a href='/file?name=${f.name}'>${f.name}</a> (${f.length()} bytes)</li>"
