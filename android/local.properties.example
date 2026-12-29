@@ -1,0 +1,14 @@
+# Copie este arquivo para local.properties e preencha com suas credenciais.
+# O local.properties NAO e commitado (esta no .gitignore).
+
+# Caminho absoluto para o keystore de release
+ZEUS_KEYSTORE_PATH=/caminho/para/zeus-release.jks
+
+# Senha da keystore (store password)
+ZEUS_KEYSTORE_PASSWORD=sua_senha_aqui
+
+# Alias da chave
+ZEUS_KEY_ALIAS=zeus
+
+# Senha da chave (geralmente igual a store password)
+ZEUS_KEY_PASSWORD=sua_senha_aqui

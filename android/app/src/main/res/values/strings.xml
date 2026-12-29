@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Zeus</string>
+    <string name="open_folder">Abrir Pasta</string>
+    <string name="zip_selected">ZIP Sel.</string>
+    <string name="zip_folder">ZIP Pasta</string>
+    <string name="extract">Extrair</string>
+    <string name="vault">Cofre</string>
+    <string name="search_hint">Buscar arquivos...</string>
+    <string name="empty_title">Bem-vindo ao Zeus</string>
+    <string name="empty_msg">Abra uma pasta para navegar pelos seus arquivos.</string>
+    <string name="choose_folder">Escolher Pasta</string>
+    <string name="favorites">Favoritos</string>
+    <string name="recents">Recentes</string>
+    <string name="settings">Configurações</string>
+    <string name="theme_light">Claro</string>
+    <string name="theme_dark">Escuro</string>
+</resources>
