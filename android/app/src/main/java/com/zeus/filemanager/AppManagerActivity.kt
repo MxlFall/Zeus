@@ -74,7 +74,8 @@ class AppManagerActivity : AppCompatActivity() {
     private fun getPackageSize(packageName: String): Long {
         return try {
             val statsManager = getSystemService(Context.STORAGE_STATS_SERVICE) as StorageStatsManager
-            val stats = statsManager.queryStatsForPackage(packageName, 0)
+            val stats = statsManager.queryStatsForPackage(
+                packageName, android.os.storage.StorageManager.UUID_DEFAULT)
             stats.totalBytes
         } catch (e: SecurityException) {
             -1L // sem permission de usage access
@@ -120,19 +121,20 @@ class AppManagerActivity : AppCompatActivity() {
             override fun getItem(p: Int) = apps[p]
             override fun getItemId(p: Int) = p.toLong()
             override fun getView(p: Int, convert: View?, parent: android.view.ViewGroup?): View {
-                val row = convert as? LinearLayout ?: LinearLayout(context).apply {
+                val ctx = this@AppManagerActivity
+                val row = convert as? LinearLayout ?: LinearLayout(ctx).apply {
                     orientation = LinearLayout.VERTICAL
                     setPadding(12, 10, 12, 10)
                 }
                 row.removeAllViews()
                 val app = apps[p]
-                row.addView(TextView(context).apply {
+                row.addView(TextView(ctx).apply {
                     text = app.label + if (app.isSystem) "  🔒" else ""
                     textSize = 16f
                     setTypeface(null, Typeface.BOLD)
                 })
                 val sizeText = if (app.size >= 0) formatSize(app.size) else "calculando..."
-                row.addView(TextView(context).apply {
+                row.addView(TextView(ctx).apply {
                     text = "${app.packageName} • v${app.versionName} • $sizeText"
                     textSize = 12f
                 })
