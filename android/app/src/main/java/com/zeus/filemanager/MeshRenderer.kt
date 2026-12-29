@@ -79,7 +79,7 @@ class MeshRenderer(private val context: Context, private val mesh: Model3DParser
                 .order(ByteOrder.nativeOrder())
                 .asShortBuffer()
                 .apply {
-                    mesh.faces.forEach { putShort(it.toShort()) }
+                    mesh.faces.forEach { put(it.toShort()) }
                     position(0)
                 }
         } else {

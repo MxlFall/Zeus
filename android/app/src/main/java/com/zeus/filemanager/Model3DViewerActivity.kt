@@ -4,6 +4,7 @@ import android.opengl.GLSurfaceView
 import android.os.Bundle
 import android.view.MotionEvent
 import android.widget.LinearLayout
+import android.widget.SceneView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import java.io.File
@@ -11,7 +12,7 @@ import java.io.File
 class Model3DViewerActivity : AppCompatActivity() {
 
     private var glSurfaceView: GLSurfaceView? = null
-    private var sceneView: android.widget.SceneView? = null
+    private var sceneView: SceneView? = null
     private var renderer: MeshRenderer? = null
 
     private var lastTouchX = 0f
@@ -52,7 +53,7 @@ class Model3DViewerActivity : AppCompatActivity() {
 
     private fun setupSceneView(file: File, container: LinearLayout, infoText: TextView) {
         try {
-            val sceneView = android.widget.SceneView(this)
+            val sceneView = SceneView(this)
             sceneView.layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 0, 1f
