@@ -300,6 +300,11 @@ class MainActivity : AppCompatActivity() {
         if (lower.endsWith(".ipv")) { copyToCacheAndOpen(file, name, IpvViewerActivity::class.java); return }
         // TGA (Truevision)
         if (lower.endsWith(".tga")) { copyToCacheAndOpen(file, name, TgaViewerActivity::class.java); return }
+        // RPG Maker (MV/MZ JSON, XP/VX/Ace Marshal)
+        if (lower.endsWith(".rpgproject") || lower.endsWith(".rxdata") ||
+            lower.endsWith(".rvdata") || lower.endsWith(".rvdata2")) {
+            copyToCacheAndOpen(file, name, RpgMakerViewerActivity::class.java); return
+        }
         // EPUB
         if (lower.endsWith(".epub")) { copyToCacheAndOpen(file, name, EpubViewerActivity::class.java); return }
         // CBZ / CBR
