@@ -45,6 +45,33 @@ class MainActivity : AppCompatActivity() {
     }
     private var currentCategory: Category = Category.ALL
 
+    // ---------- Ocultar arquivos / Favoritos / Recentes ----------
+    private fun prefs() = getSharedPreferences("zeus_extras", MODE_PRIVATE)
+    private fun getHiddenSet(): Set<String> =
+        prefs().getStringSet("hidden", emptySet()) ?: emptySet()
+    private fun toggleHidden(path: String) {
+        val set = getHiddenSet().toMutableSet()
+        if (path in set) set.remove(path) else set.add(path)
+        prefs().edit().putStringSet("hidden", set).apply()
+    }
+    private fun isHidden(path: String): Boolean = path in getHiddenSet()
+
+    private fun getFavorites(): Set<String> =
+        prefs().getStringSet("favorites", emptySet()) ?: emptySet()
+    private fun toggleFavorite(path: String) {
+        val set = getFavorites().toMutableSet()
+        if (path in set) set.remove(path) else set.add(path)
+        prefs().edit().putStringSet("favorites", set).apply()
+    }
+    private fun isFavorite(path: String): Boolean = path in getFavorites()
+
+    private fun pushRecent(name: String) {
+        val recents = prefs().getString("recents", "") ?: ""
+        val list = recents.split(",").filter { it.isNotEmpty() }.toMutableList()
+        list.remove(name); list.add(0, name)
+        prefs().edit().putString("recents", list.take(50).joinToString(",")).apply()
+    }
+
     private fun matchesCategory(file: DocumentFile, cat: Category): Boolean {
         if (cat == Category.ALL) return true
         if (file.isDirectory) return false
@@ -79,6 +106,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         // Ações de arquivo
+        findViewById<Button>(R.id.btnAnalyze).setOnClickListener { analyzeCurrentFolder() }
         findViewById<Button>(R.id.btnZipFolder).setOnClickListener { compressWholeFolder() }
         findViewById<Button>(R.id.btnNewFolder).setOnClickListener { promptCreateFolder() }
         findViewById<Button>(R.id.btnCopy).setOnClickListener { copySelected(move = false) }
@@ -92,6 +120,11 @@ class MainActivity : AppCompatActivity() {
             val entry = adapter?.getItem(position) ?: return@setOnItemClickListener
             if (entry.isDirectory) navigateInto(entry.file)
             else openFile(entry.file)
+        }
+        fileList.setOnItemLongClickListener { _, _, position, _ ->
+            val entry = adapter?.getItem(position) ?: return@setOnItemLongClickListener true
+            showFileActions(entry.file)
+            true
         }
 
         applySavedTheme()
@@ -256,7 +289,10 @@ class MainActivity : AppCompatActivity() {
         }
         val files = dir.listFiles()
             .filter { it.isDirectory || matchesCategory(it, currentCategory) }
-            .sortedWith(compareBy<DocumentFile> { !it.isDirectory }.thenBy { it.name })
+            .filter { !isHidden(it.uri.toString()) } // oculta arquivos ocultos
+            .sortedWith(compareBy<DocumentFile> {
+                if (isFavorite(it.uri.toString())) 0 else 1 // favoritos primeiro
+            }.thenBy { !it.isDirectory }.thenBy { it.name })
         tvPath.text = dir.name ?: "/"
         tvEmpty.visibility = if (files.isEmpty()) android.view.View.VISIBLE else android.view.View.GONE
         fileList.visibility = if (files.isEmpty()) android.view.View.GONE else android.view.View.VISIBLE
@@ -267,6 +303,7 @@ class MainActivity : AppCompatActivity() {
     // ---------- Abrir arquivo ----------
     private fun openFile(file: DocumentFile) {
         val name = file.name ?: return
+        pushRecent(name)
         val mime = file.type
         val viewIntent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(currentDirUri(file), mime)
@@ -505,6 +542,62 @@ class MainActivity : AppCompatActivity() {
     private fun deleteRecursive(doc: DocumentFile) {
         if (doc.isDirectory) doc.listFiles().forEach { deleteRecursive(it) }
         doc.delete()
+    }
+
+    // ---------- Storage Analyzer ----------
+    private fun analyzeCurrentFolder() {
+        val dir = currentDir ?: run { toast("Abra uma pasta primeiro"); return }
+        Thread {
+            val files = dir.listFiles().filter { !it.isDirectory }
+            val cats = mutableMapOf<String, Pair<Int, Long>>() // cat -> (count, size)
+            var total = 0L
+            for (f in files) {
+                val name = f.name?.lowercase() ?: continue
+                val ext = name.substringAfterLast('.', "")
+                val cat = when (ext) {
+                    in setOf("png","jpg","jpeg","gif","webp") -> "Imagens"
+                    in setOf("mp4","mkv","avi","mov") -> "Vídeos"
+                    in setOf("mp3","wav","ogg","m4a") -> "Áudios"
+                    in setOf("zip","rar","7z") -> "Compactados"
+                    in setOf("apk") -> "APKs"
+                    in setOf("pdf","doc","docx","txt","md","xls","ppt") -> "Documentos"
+                    else -> "Outros"
+                }
+                val size = f.length()
+                total += size
+                val cur = cats[cat] ?: (0 to 0L)
+                cats[cat] = (cur.first + 1) to (cur.second + size)
+            }
+            val lines = cats.entries.sortedByDescending { it.value.second }
+                .map { "${it.key}: ${it.value.first} arq — ${formatSize(it.value.second)}" }
+            runOnUiThread {
+                AlertDialog.Builder(this)
+                    .setTitle("Análise de ${dir.name}")
+                    .setMessage((listOf("Total: ${formatSize(total)} em ${files.size} arquivo(s)") + lines).joinToString("\n"))
+                    .setPositiveButton("Ok", null)
+                    .show()
+            }
+        }.start()
+    }
+
+    // Menu de ações de um arquivo (longo-toque): ocultar, favoritar, abrir.
+    private fun showFileActions(file: DocumentFile) {
+        val path = file.uri.toString()
+        val name = file.name ?: return
+        val items = mutableListOf<String>()
+        items.add(if (isHidden(path)) "Mostrar" else "Ocultar")
+        items.add(if (isFavorite(path)) "Remover dos favoritos" else "Fixar nos favoritos")
+        items.add("Abrir")
+        AlertDialog.Builder(this)
+            .setTitle(name)
+            .setItems(items.toTypedArray()) { _, which ->
+                when (which) {
+                    0 -> { toggleHidden(path); refreshList(); toast(if (isHidden(path)) "Oculto" else "Visível") }
+                    1 -> { toggleFavorite(path); refreshList(); toast("Favoritos atualizados") }
+                    2 -> openFile(file)
+                }
+            }
+            .show()
     }
 
     private fun toast(msg: String) {
