@@ -41,6 +41,9 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnAppManager).setOnClickListener {
             startActivity(Intent(this, AppManagerActivity::class.java))
         }
+        findViewById<Button>(R.id.btnCloud).setOnClickListener {
+            startActivity(Intent(this, CloudActivity::class.java))
+        }
         findViewById<Button>(R.id.btnTheme).setOnClickListener { toggleTheme() }
 
         fileList.setOnItemClickListener { _, _, position, _ ->

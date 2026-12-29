@@ -13,6 +13,7 @@ equivalentes ao RS File Manager (código 100% original).
 - **FTP Client** — FTP/FTPS (Apache Commons Net)
 - **SFTP Client** — SSH File Transfer (JSch), senha ou chave privada
 - **App Manager** — lista apps instalados, desinstala (intent do sistema) e instala .apk via SAF
+- **Cloud (WebDAV)** — liste, navegue e baixe arquivos de servidores WebDAV (Nextcloud, ownCloud, Synology, próprio)
 - **Root Helper** — executa comandos como root via `su` (requer dispositivo root)
 
 ## Requisitos
@@ -54,6 +55,8 @@ android/
         FtpClient.kt       # cliente FTP/FTPS
         SftpClient.kt      # cliente SFTP (JSch)
         AppManagerActivity.kt # gerenciador de apps
+        CloudManager.kt    # cliente WebDAV (OkHttp)
+        CloudActivity.kt   # UI do cloud
         RootHelper.kt      # comandos root via su
       res/
         layout/ values/ values-night/ drawable/ xml/
@@ -64,8 +67,21 @@ android/
 - **Não compilado neste ambiente** (sem Android SDK). O código segue padrões padrão,
   mas pode exigir pequenos ajustes no Android Studio.
 - Root Helper requer dispositivo com root e binário `su` disponível.
-- Cloud (Google Drive/Dropbox) requer OAuth e client IDs do usuário — não incluido nesta base.
-- Cast/TV não incluido.
+## Cloud
+
+O cliente cloud incluído usa **WebDAV** e funciona com servidores que suportem
+esse protocolo (Nextcloud, ownCloud, Synology NAS, servidor próprio etc.). Basta
+informar a URL do endpoint WebDAV, usuário e senha.
+
+Para **Google Drive** ou **Dropbox** especificamente, é necessário configurar
+OAuth 2.0:
+- Criar um projeto no Google Cloud Console (Drive API) ou app no Dropbox,
+- Obter um OAuth client ID,
+- Implementar o fluxo de autenticação com a SDK oficial.
+
+Esses passos exigem credenciais suas e não são incluidos nesta base.
+
+Cast/TV não incluido.
 
 ## Licença
 
