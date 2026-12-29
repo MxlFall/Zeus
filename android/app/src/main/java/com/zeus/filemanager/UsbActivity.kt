@@ -4,28 +4,36 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
+import android.graphics.Color
 import android.os.Bundle
+import android.view.Gravity
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
 
 class UsbActivity : AppCompatActivity() {
 
     private lateinit var helper: UsbHelper
-    private lateinit var listView: ListView
+    private lateinit var deviceTabsLayout: LinearLayout
+    private lateinit var fileListView: ListView
     private lateinit var statusText: TextView
 
-    private var selectedDevice: android.hardware.usb.UsbDevice? = null
-    private var mtpClient: MtpClient? = null
+    // Mapa de device -> cliente MTP ativo
+    private val mtpClients = mutableMapOf<String, MtpClient>()
+    // Device atualmente selecionado (aba ativa)
+    private var activeDeviceName: String? = null
+    // Devices conhecidos
+    private val knownDevices = mutableMapOf<String, UsbDevice>()
 
     private val permissionReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == UsbHelper.ACTION_USB_PERMISSION) {
-                val device = intent.getParcelableExtra<android.hardware.usb.UsbDevice>(UsbManager.EXTRA_DEVICE)
+                val device = intent.getParcelableExtra<UsbDevice>(UsbManager.EXTRA_DEVICE)
                 if (intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false) && device != null) {
                     connectMtp(device)
                 } else {
-                    statusText.text = "Permissao USB negada."
+                    statusText.text = "Permissao USB negada: ${device?.deviceName}"
                 }
             }
         }
@@ -37,28 +45,38 @@ class UsbActivity : AppCompatActivity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(16, 16, 16, 16)
+            setPadding(8, 8, 8, 8)
         }
 
         val title = TextView(this).apply {
-            text = "USB OTG"
-            textSize = 20f
-            setPadding(0, 0, 0, 8)
+            text = "USB OTG — Multi-device"
+            textSize = 18f
+            setPadding(8, 0, 0, 8)
         }
         root.addView(title)
 
         statusText = TextView(this).apply {
             text = if (helper.isUsbHostSupported()) "USB Host disponivel" else "USB Host nao suportado"
-            setPadding(0, 0, 0, 8)
+            textSize = 12f
+            setPadding(8, 0, 0, 8)
         }
         root.addView(statusText)
 
         val refreshBtn = Button(this).apply { text = "Atualizar devices" }
-        refreshBtn.setOnClickListener { refreshList() }
+        refreshBtn.setOnClickListener { refreshDevices() }
         root.addView(refreshBtn)
 
-        listView = ListView(this)
-        root.addView(listView, LinearLayout.LayoutParams(
+        // Barra de abas (horizontal, scrollable)
+        val tabsScroll = HorizontalScrollView(this)
+        deviceTabsLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        tabsScroll.addView(deviceTabsLayout)
+        root.addView(tabsScroll)
+
+        fileListView = ListView(this)
+        root.addView(fileListView, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
 
         setContentView(root)
@@ -66,90 +84,147 @@ class UsbActivity : AppCompatActivity() {
         val filter = IntentFilter(UsbHelper.ACTION_USB_PERMISSION)
         registerReceiver(permissionReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
 
-        listView.setOnItemClickListener { _, _, position, _ ->
-            val devices = helper.getRawDevices()
-            if (position < devices.size) {
-                val device = devices[position]
-                selectedDevice = device
-                if (helper.getDeviceInfo(device).hasPermission) {
-                    connectMtp(device)
-                } else {
-                    statusText.text = "Solicitando permissao..."
-                    helper.requestPermission(device)
-                }
-            }
+        fileListView.setOnItemClickListener { _, _, position, _ ->
+            // Placeholder: DOWNLOAD de arquivo seria implementado aqui
+            statusText.text = "Download de item $position (em desenvolvimento)"
         }
 
-        refreshList()
+        refreshDevices()
     }
 
     override fun onDestroy() {
         super.onDestroy()
-        mtpClient?.release()
+        mtpClients.values.forEach { it.release() }
+        mtpClients.clear()
         try { unregisterReceiver(permissionReceiver) } catch (e: Exception) {}
     }
 
-    private fun refreshList() {
-        val devices = helper.getConnectedDevices()
+    private fun refreshDevices() {
         val rawDevices = helper.getRawDevices()
-        val items = if (devices.isEmpty()) {
-            listOf("Nenhum device USB conectado")
-        } else {
-            devices.mapIndexed { i, info ->
-                val raw = rawDevices.getOrNull(i)
-                val type = raw?.let { helper.getDeviceType(it) } ?: ""
-                val perm = if (info.hasPermission) "✓" else "🔒"
-                "$perm ${info.manufacturer} ${info.product}\n   $type (VID:${info.vendorId.toString(16).uppercase()}, PID:${info.productId.toString(16).uppercase()})"
-            }
+        knownDevices.clear()
+        rawDevices.forEach { knownDevices[it.deviceName] = it }
+
+        rebuildTabs()
+        statusText.text = "${rawDevices.size} device(s) USB detectado(s). Toque em um device para conectar."
+
+        // Remove abas de devices que desconectaram
+        val connectedNames = rawDevices.map { it.deviceName }.toSet()
+        val toRemove = mtpClients.keys.filter { it !in connectedNames }
+        toRemove.forEach { name ->
+            mtpClients[name]?.release()
+            mtpClients.remove(name)
         }
-        listView.adapter = ArrayAdapter(this,
-            android.R.layout.simple_list_item_1, items)
-        statusText.text = "${devices.size} device(s) detectado(s)"
+        if (activeDeviceName !in connectedNames) {
+            activeDeviceName = connectedNames.firstOrNull()
+        }
+        updateFileList()
     }
 
-    private fun connectMtp(device: android.hardware.usb.UsbDevice) {
-        statusText.text = "Conectando via MTP..."
+    private fun rebuildTabs() {
+        deviceTabsLayout.removeAllViews()
+        val devices = helper.getRawDevices()
+        if (devices.isEmpty()) {
+            val emptyTab = TextView(this).apply {
+                text = "Nenhum device"
+                setPadding(16, 8, 16, 8)
+                textSize = 12f
+            }
+            deviceTabsLayout.addView(emptyTab)
+            return
+        }
+
+        devices.forEach { device ->
+            val info = helper.getDeviceInfo(device)
+            val isActive = device.deviceName == activeDeviceName
+            val isConnected = mtpClients.containsKey(device.deviceName)
+
+            val tab = Button(this).apply {
+                val typeIcon = when {
+                    helper.isMtpDevice(device) -> "MTP"
+                    helper.isMassStorage(device) -> "USB"
+                    else -> "HID"
+                }
+                val permIcon = if (info.hasPermission) "✓" else "🔒"
+                val connIcon = if (isConnected) "●" else "○"
+                text = "$connIcon$permIcon $typeIcon\n${info.product.ifEmpty { info.manufacturer }.ifEmpty { "Device" }}"
+                textSize = 10f
+                setPadding(8, 4, 8, 4)
+                setBackgroundColor(if (isActive) Color.parseColor("#3F51B5") else Color.parseColor("#E0E0E0"))
+                setTextColor(if (isActive) Color.WHITE else Color.BLACK)
+                setOnClickListener {
+                    activeDeviceName = device.deviceName
+                    rebuildTabs()
+                    if (isConnected) {
+                        updateFileList()
+                    } else if (info.hasPermission) {
+                        connectMtp(device)
+                    } else {
+                        statusText.text = "Solicitando permissao para ${info.product}..."
+                        helper.requestPermission(device)
+                    }
+                }
+            }
+            deviceTabsLayout.addView(tab)
+        }
+    }
+
+    private fun connectMtp(device: UsbDevice) {
+        if (mtpClients.containsKey(device.deviceName)) return
+
+        statusText.text = "Conectando MTP: ${device.productName ?: device.deviceName}..."
         val connection = helper.openDevice(device)
         if (connection == null) {
-            statusText.text = "Erro ao abrir device USB."
+            statusText.text = "Erro ao abrir ${device.deviceName}"
             return
         }
 
         val client = MtpClient(connection, device)
-        if (!client.isReady()) {
-            statusText.text = "Device nao e MTP/PTP compativel."
+        if (!client.isReady() || !client.openSession()) {
+            statusText.text = "Device ${device.deviceName} nao e MTP compativel."
             connection.close()
             return
         }
 
-        if (!client.openSession()) {
-            statusText.text = "Erro ao abrir sessao MTP."
-            connection.close()
-            return
-        }
+        mtpClients[device.deviceName] = client
+        activeDeviceName = device.deviceName
+        rebuildTabs()
+        loadFiles(client)
+    }
 
-        mtpClient?.release()
-        mtpClient = client
-
-        // Lista objetos (arquivos/pastas) na raiz
+    private fun loadFiles(client: MtpClient) {
         Thread {
             val handles = client.getObjectHandles()
             runOnUiThread {
                 if (handles.isEmpty()) {
-                    statusText.text = "Sessao MTP aberta. Nenhum arquivo na raiz."
-                    listView.adapter = ArrayAdapter(this,
-                        android.R.layout.simple_list_item_1, listOf("Pasta vazia ou erro ao listar"))
+                    fileListView.adapter = ArrayAdapter(this,
+                        android.R.layout.simple_list_item_1, listOf("Pasta vazia"))
+                    statusText.text = "MTP conectado. Nenhum arquivo na raiz."
                 } else {
                     val items = handles.mapNotNull { handle ->
                         client.getObjectInfo(handle)?.let { info ->
-                            "📄 ${info.name} (${info.size} bytes)"
+                            val icon = if (info.format == 0x3001) "📁" else "📄"
+                            "$icon ${info.name} (${info.size} B)"
                         }
                     }
-                    statusText.text = "MTP conectado: ${handles.size} item(ns)"
-                    listView.adapter = ArrayAdapter(this,
+                    fileListView.adapter = ArrayAdapter(this,
                         android.R.layout.simple_list_item_1, items)
+                    statusText.text = "${handles.size} item(ns). Device: ${activeDeviceName}"
                 }
             }
         }.start()
+    }
+
+    private fun updateFileList() {
+        val name = activeDeviceName ?: run {
+            fileListView.adapter = null
+            return
+        }
+        val client = mtpClients[name] ?: run {
+            fileListView.adapter = ArrayAdapter(this,
+                android.R.layout.simple_list_item_1,
+                listOf("Toque na aba do device para conectar MTP"))
+            return
+        }
+        loadFiles(client)
     }
 }
