@@ -49,7 +49,7 @@ class MtpClient(private val connection: UsbDeviceConnection, private val device:
 
     fun openSession(): Boolean {
         if (!isReady()) return false
-        val params = intArrayOf(1L) // MTP version
+        val params = longArrayOf(1L) // MTP version
         val response = sendCommand(0x1001, params) // OpenSession
         sessionOpen = response != null && response.isNotEmpty()
         return sessionOpen
@@ -57,29 +57,29 @@ class MtpClient(private val connection: UsbDeviceConnection, private val device:
 
     fun closeSession() {
         if (sessionOpen) {
-            sendCommand(0x1002, intArrayOf()) // CloseSession
+            sendCommand(0x1002, longArrayOf()) // CloseSession
             sessionOpen = false
         }
     }
 
-    fun getObjectHandles(format: Int = 0xFFFFFFFF): List<Int> {
+    fun getObjectHandles(format: Int = -1): List<Int> {
         if (!sessionOpen) return emptyList()
         // GetObjectHandles: format (0xFFFFFFFF = todos), parent (0xFFFFFFFF = raiz)
-        val params = intArrayOf(format.toLong(), 0xFFFFFFFFL)
+        val params = longArrayOf(format.toLong() and 0xFFFFFFFFL, 0xFFFFFFFFL)
         val response = sendCommand(0x1007, params) ?: return emptyList()
         return parseObjectHandles(response)
     }
 
     fun getObjectInfo(handle: Int): MtpObjectInfo? {
         if (!sessionOpen) return null
-        val response = sendCommand(0x1008, intArrayOf(handle.toLong())) ?: return null
+        val response = sendCommand(0x1008, longArrayOf(handle.toLong())) ?: return null
         return parseObjectInfo(handle, response)
     }
 
     fun getObject(handle: Int): ByteArray? {
         if (!sessionOpen) return null
         // GetObject: inicia a transferencia e recebe os dados
-        val initResponse = sendCommand(0x1009, intArrayOf(handle.toLong())) ?: return null
+        val initResponse = sendCommand(0x1009, longArrayOf(handle.toLong())) ?: return null
         if (initResponse.isEmpty()) return null
 
         // Lê os dados do objeto via bulk In
