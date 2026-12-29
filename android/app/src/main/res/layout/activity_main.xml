@@ -72,6 +72,12 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="Cloud" />
+
+        <Button
+            android:id="@+id/btnLocalTransfer"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="📡 Local" />
     </LinearLayout>
 
     <!-- Toolbar de ações de arquivo -->

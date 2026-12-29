@@ -74,6 +74,9 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnCloud).setOnClickListener {
             startActivity(Intent(this, CloudActivity::class.java))
         }
+        findViewById<Button>(R.id.btnLocalTransfer).setOnClickListener {
+            startActivity(Intent(this, LocalTransferActivity::class.java))
+        }
 
         // Ações de arquivo
         findViewById<Button>(R.id.btnZipFolder).setOnClickListener { compressWholeFolder() }
