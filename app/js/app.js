@@ -506,11 +506,32 @@ function bindSearch() {
   });
 }
 
+// ---------- Filtro rápido por categoria ----------
+const CAT_MAP = {
+  image: ['image'], video: ['video'], audio: ['audio'],
+  app: ['unknown'], book: ['text', 'pdf'], zip: ['unknown'],
+};
+function applyCategoryFilter(cat) {
+  if (!currentView) { toast('Abra uma pasta primeiro para filtrar por categoria.'); return; }
+  const types = CAT_MAP[cat] || [];
+  const lower = cat;
+  const filtered = currentView.entries.filter(e => {
+    if (e.kind === 'directory') return false;
+    const name = e.name.toLowerCase();
+    if (lower === 'zip') return name.endsWith('.zip') || name.endsWith('.rar') || name.endsWith('.7z');
+    if (lower === 'app') return name.endsWith('.apk');
+    const t = viewers.getViewerType(e.name);
+    return types.includes(t);
+  });
+  showFiles({ ...currentView, entries: filtered });
+  toast(`Filtro: ${cat} (${filtered.length})`);
+}
+
 // ---------- Home cards ----------
 function bindHome() {
   el('card-analyze').addEventListener('click', openAnalyzer);
   el('category-grid').querySelectorAll('.category-item').forEach(btn => {
-    btn.addEventListener('click', () => toast('Categoria: ' + btn.dataset.cat));
+    btn.addEventListener('click', () => applyCategoryFilter(btn.dataset.cat));
   });
   el('tools-grid')?.querySelectorAll('.tool-item')?.forEach(btn => {
     btn.addEventListener('click', () => {
