@@ -39,6 +39,7 @@ dependencies {
     implementation("androidx.material:material:1.12.0")
     implementation("androidx.documentfile:documentfile:1.0.1")
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
+    implementation("androidx.biometric:biometric:1.1.0")
     implementation("commons-net:commons-net:3.10.0")
     implementation("com.jcraft:jsch:0.1.55")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
