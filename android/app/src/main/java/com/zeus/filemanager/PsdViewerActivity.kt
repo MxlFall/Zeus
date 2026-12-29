@@ -69,21 +69,22 @@ class PsdViewerActivity : AppCompatActivity() {
             override fun getItem(p: Int) = layers[p]
             override fun getItemId(p: Int) = p.toLong()
             override fun getView(p: Int, convert: android.view.View?, parent: android.view.ViewGroup?): android.view.View {
-                val row = convert as? LinearLayout ?: LinearLayout(context).apply {
+                val ctx = this@PsdViewerActivity
+                val row = convert as? LinearLayout ?: LinearLayout(ctx).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = android.view.Gravity.CENTER_VERTICAL
                     setPadding(8, 6, 8, 6)
                 }
                 row.removeAllViews()
                 val layer = layers[p]
-                val chk = CheckBox(context).apply {
+                val chk = CheckBox(ctx).apply {
                     isChecked = layer.visible
                     setOnCheckedChangeListener { _, isChecked ->
                         layers[p] = layer.copy(visible = isChecked)
                         showCompositeImage()
                     }
                 }
-                val label = TextView(context).apply {
+                val label = TextView(ctx).apply {
                     text = "Layer ${p + 1} (${layer.right - layer.left}×${layer.bottom - layer.top})"
                     textSize = 14f
                 }
