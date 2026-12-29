@@ -3,9 +3,12 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+import java.util.Properties
+import java.io.File
+
 // Carrega propriedades de signing de local.properties (nao commitado)
-val localProperties = java.util.Properties()
-val localPropertiesFile = rootDir.parentFile.parentFile.resolve("local.properties")
+val localProperties = Properties()
+val localPropertiesFile = File(rootDir, "local.properties")
 if (localPropertiesFile.exists()) {
     localPropertiesFile.inputStream().use { localProperties.load(it) }
 }
@@ -34,7 +37,7 @@ android {
                 ?: System.getenv("ZEUS_KEY_PASSWORD")
 
             if (keystorePath != null && keystorePassword != null && keyAlias != null) {
-                storeFile = java.io.File(keystorePath)
+                storeFile = File(keystorePath)
                 storePassword = keystorePassword
                 this.keyAlias = keyAlias
                 this.keyPassword = keyPassword ?: keystorePassword
@@ -45,6 +48,7 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
+            isShrinkResources = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // Usa signingConfig release se as propriedades estiverem configuradas
             val keystorePath = localProperties.getProperty("ZEUS_KEYSTORE_PATH")
