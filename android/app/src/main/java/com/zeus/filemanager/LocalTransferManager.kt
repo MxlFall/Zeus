@@ -48,7 +48,7 @@ class LocalTransferManager(private val context: Context) {
 
     // ================= WI-FI DIRECT =================
     private val wifiManager = context.getSystemService(Context.WIFI_P2P_SERVICE) as WifiP2pManager
-    private val wifiChannel = wifiManager.initialize(context.mainLooper)
+    private val wifiChannel = wifiManager.initialize(context, context.mainLooper, null)
 
     private val wifiCallback = object : WifiP2pManager.ActionListener {
         override fun onSuccess() { setState(State.DISCOVERING) }
@@ -62,7 +62,7 @@ class LocalTransferManager(private val context: Context) {
                 // Peers encontrados; o usuário seleciona um para conectar.
                 setState(State.DISCOVERING)
             }
-        }, null)
+        })
         wifiManager.discoverPeers(wifiChannel, wifiCallback)
     }
 

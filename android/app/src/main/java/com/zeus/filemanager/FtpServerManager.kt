@@ -36,7 +36,6 @@ class FtpServerManager {
             user.password = password
             user.homeDirectory = rootDir.absolutePath
             user.authorities = listOf<Authority>(WritePermission()) // leitura/escrita/exclusão
-            user.maxLoginAttempts = 0
             userManager.save(user)
 
             val listenerFactory = ListenerFactory()
@@ -45,8 +44,9 @@ class FtpServerManager {
             serverFactory.userManager = userManager
             serverFactory.addListener("default", listenerFactory.createListener())
 
-            server = serverFactory.createServer()
-            server.start()
+            val s = serverFactory.createServer()
+            s.start()
+            server = s
             this.port = port
             isRunning = true
             errorMessage = null

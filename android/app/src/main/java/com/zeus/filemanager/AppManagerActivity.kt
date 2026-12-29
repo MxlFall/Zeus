@@ -69,19 +69,18 @@ class AppManagerActivity : AppCompatActivity() {
         refreshList()
     }
 
-    // Tamaño de um pacote. Usa StorageStatsManager quando disponível;
-    // retorna -1 (desconhecido) em caso de falha/permissão.
+    // Tamaño de um pacote via StorageStatsManager (acessado por reflection para
+    // evitar problemas de API no tempo de compilação). Retorna -1 em falha.
     private fun getPackageSize(packageName: String): Long {
         return try {
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
-                val sm = getSystemService(Context.STORAGE_STATS_SERVICE) as? StorageStatsManager
-                    ?: return -1L
-                val uuid = android.os.storage.StorageManager.UUID_DEFAULT
-                val stats = sm.queryStatsForPackage(packageName, uuid)
-                stats.totalBytes
-            } else {
-                -1L
-            }
+            if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R) return -1L
+            val sm = getSystemService(Context.STORAGE_STATS_SERVICE) ?: return -1L
+            val uuidDefault = Class.forName("android.os.storage.StorageManager")
+                .getField("UUID_DEFAULT").get(null) as java.util.UUID
+            val m = sm.javaClass.getMethod(
+                "queryStatsForPackage", String::class.java, java.util.UUID::class.java)
+            val stats = m.invoke(sm, packageName, uuidDefault)
+            stats.javaClass.getMethod("getTotalBytes").invoke(stats) as Long
         } catch (e: Exception) {
             -1L
         }

@@ -2,8 +2,8 @@ package com.zeus.filemanager
 
 import android.app.AlertDialog
 import android.content.Intent
-import android.graphics.drawable.Icon
 import android.net.Uri
+import androidx.core.graphics.drawable.IconCompat
 import android.os.Bundle
 import android.text.InputType
 import android.widget.*
@@ -171,21 +171,21 @@ class MainActivity : AppCompatActivity() {
             ShortcutInfoCompat.Builder(this, "cat_${cat.name}")
                 .setShortLabel(cat.label)
                 .setLongLabel("Zeus — ${cat.label}")
-                .setIcon(Icon.createWithResource(this, R.drawable.ic_launcher))
+                .setIcon(IconCompat.createWithResource(this, R.drawable.ic_launcher))
                 .setIntent(intent)
                 .build()
         }
         ShortcutManagerCompat.requestPinShortcut(this,
             ShortcutInfoCompat.Builder(this, "cat_all")
                 .setShortLabel("Zeus")
-                .setIcon(Icon.createWithResource(this, R.drawable.ic_launcher))
+                .setIcon(IconCompat.createWithResource(this, R.drawable.ic_launcher))
                 .setIntent(Intent(this, MainActivity::class.java))
                 .build(), null)
-        // Publica os shortcuts de categoria como static shortcuts
+        // Publica os shortcuts de categoria como dynamic shortcuts
         ShortcutManagerCompat.pushDynamicShortcut(this,
             ShortcutInfoCompat.Builder(this, "cat_all")
                 .setShortLabel("Zeus")
-                .setIcon(Icon.createWithResource(this, R.drawable.ic_launcher))
+                .setIcon(IconCompat.createWithResource(this, R.drawable.ic_launcher))
                 .setIntent(Intent(this, MainActivity::class.java))
                 .build())
     }
