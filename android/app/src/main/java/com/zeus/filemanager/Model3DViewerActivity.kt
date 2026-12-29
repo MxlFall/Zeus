@@ -4,7 +4,6 @@ import android.opengl.GLSurfaceView
 import android.os.Bundle
 import android.view.MotionEvent
 import android.widget.LinearLayout
-import android.widget.SceneView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import java.io.File
@@ -12,7 +11,6 @@ import java.io.File
 class Model3DViewerActivity : AppCompatActivity() {
 
     private var glSurfaceView: GLSurfaceView? = null
-    private var sceneView: SceneView? = null
     private var renderer: MeshRenderer? = null
 
     private var lastTouchX = 0f
@@ -44,29 +42,10 @@ class Model3DViewerActivity : AppCompatActivity() {
         title = file.name
 
         when (ext) {
-            "glb", "gltf" -> setupSceneView(file, container, infoText)
             "obj", "stl", "ply" -> setupMeshView(file, container, infoText)
-            "fbx" -> infoText.text = "FBX nao suportado ainda. Use OBJ, STL, PLY ou GLB."
+            "glb", "gltf" -> infoText.text = "GLB/GLTF: use export para OBJ ou STL para visualizacao atual."
+            "fbx" -> infoText.text = "FBX nao suportado ainda. Use OBJ, STL, PLY."
             else -> infoText.text = "Formato nao suportado: .$ext"
-        }
-    }
-
-    private fun setupSceneView(file: File, container: LinearLayout, infoText: TextView) {
-        try {
-            val sceneView = SceneView(this)
-            sceneView.layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                0, 1f
-            )
-            container.addView(sceneView)
-            this.sceneView = sceneView
-
-            // SceneView carrega GLB automaticamente via source
-            val uri = android.net.Uri.fromFile(file)
-            sceneView.source = android.widget.SceneView.Source.Model(uri)
-            infoText.text = "GLB: ${file.name} (${file.length() / 1024} KB)"
-        } catch (e: Exception) {
-            infoText.text = "Erro ao carregar GLB: ${e.message}"
         }
     }
 
