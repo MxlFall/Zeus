@@ -60,6 +60,12 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/vault" />
+
+        <Button
+            android:id="@+id/btnAppManager"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Apps" />
     </LinearLayout>
 
     <TextView

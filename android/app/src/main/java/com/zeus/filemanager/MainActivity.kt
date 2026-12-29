@@ -38,6 +38,9 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnVault).setOnClickListener {
             startActivity(Intent(this, VaultActivity::class.java))
         }
+        findViewById<Button>(R.id.btnAppManager).setOnClickListener {
+            startActivity(Intent(this, AppManagerActivity::class.java))
+        }
         findViewById<Button>(R.id.btnTheme).setOnClickListener { toggleTheme() }
 
         fileList.setOnItemClickListener { _, _, position, _ ->

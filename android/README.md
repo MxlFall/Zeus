@@ -12,6 +12,7 @@ equivalentes ao RS File Manager (código 100% original).
 - **🔒 Vault/Cofre** — criptografia AES-GCM com Android Keystore
 - **FTP Client** — FTP/FTPS (Apache Commons Net)
 - **SFTP Client** — SSH File Transfer (JSch), senha ou chave privada
+- **App Manager** — lista apps instalados, desinstala (intent do sistema) e instala .apk via SAF
 - **Root Helper** — executa comandos como root via `su` (requer dispositivo root)
 
 ## Requisitos
@@ -52,6 +53,7 @@ android/
         Vault.kt           # crypto AES-GCM (Keystore)
         FtpClient.kt       # cliente FTP/FTPS
         SftpClient.kt      # cliente SFTP (JSch)
+        AppManagerActivity.kt # gerenciador de apps
         RootHelper.kt      # comandos root via su
       res/
         layout/ values/ values-night/ drawable/ xml/
@@ -63,7 +65,7 @@ android/
   mas pode exigir pequenos ajustes no Android Studio.
 - Root Helper requer dispositivo com root e binário `su` disponível.
 - Cloud (Google Drive/Dropbox) requer OAuth e client IDs do usuário — não incluido nesta base.
-- App Manager e Cast/TV não incluidos.
+- Cast/TV não incluido.
 
 ## Licença
 
