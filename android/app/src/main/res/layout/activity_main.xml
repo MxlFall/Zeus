@@ -86,6 +86,12 @@
             android:padding="4dp">
 
             <Button
+                android:id="@+id/btnZipFolder"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="🗜️ ZIP Pasta" />
+
+            <Button
                 android:id="@+id/btnNewFolder"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"

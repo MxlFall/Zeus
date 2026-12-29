@@ -54,6 +54,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         // Ações de arquivo
+        findViewById<Button>(R.id.btnZipFolder).setOnClickListener { compressWholeFolder() }
         findViewById<Button>(R.id.btnNewFolder).setOnClickListener { promptCreateFolder() }
         findViewById<Button>(R.id.btnCopy).setOnClickListener { copySelected(move = false) }
         findViewById<Button>(R.id.btnMove).setOnClickListener { copySelected(move = true) }
@@ -272,6 +273,29 @@ class MainActivity : AppCompatActivity() {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         startActivity(Intent.createChooser(intent, "Compartilhar"))
+    }
+
+    // ---------- ZIP de pasta inteira via TransferService (foreground) ----------
+    private fun compressWholeFolder() {
+        val dir = currentDir ?: run { toast("Abra uma pasta primeiro"); return }
+        val start = {
+            val intent = Intent(this, TransferService::class.java).apply {
+                action = TransferService.ACTION_ZIP_FOLDER
+                putExtra(TransferService.EXTRA_TREE_URI, dir.uri.toString())
+                putExtra(TransferService.EXTRA_NAME, dir.name ?: "pasta")
+            }
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                startForegroundService(intent)
+            } else {
+                startService(intent)
+            }
+            toast("Compactando em segundo plano...")
+        }
+        if (!permissionsHelper.hasNotificationsPermission()) {
+            permissionsHelper.requestNotifications { start() }
+        } else {
+            start()
+        }
     }
 
     // ---------- Ações de arquivo (SAF / DocumentFile) ----------
