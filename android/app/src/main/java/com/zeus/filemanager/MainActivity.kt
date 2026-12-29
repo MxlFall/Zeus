@@ -320,6 +320,21 @@ class MainActivity : AppCompatActivity() {
             }.start()
             return
         }
+        // Leitor de e-book EPUB
+        if (lower.endsWith(".epub")) {
+            Thread {
+                val tmp = File(cacheDir, name)
+                contentResolver.openInputStream(file.uri)?.use { input ->
+                    tmp.outputStream().use { output -> input.copyTo(output) }
+                }
+                runOnUiThread {
+                    startActivity(Intent(this, EpubViewerActivity::class.java).apply {
+                        putExtra("file_path", tmp.absolutePath)
+                    })
+                }
+            }.start()
+            return
+        }
         // Visualizador SVG (WebView)
         if (lower.endsWith(".svg")) {
             startActivity(Intent(Intent.ACTION_VIEW).apply {
