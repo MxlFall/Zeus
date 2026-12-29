@@ -94,14 +94,17 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun requestStorageHint() {
+        // SAF (navegação/ações de arquivo) NÃO requer MANAGE_EXTERNAL_STORAGE.
+        // Este hint é apenas opcional para ops de acesso direto a java.io.File.
         if (!permissionsHelper.hasAllFilesAccess()) {
-            toast("Para acesso completo a arquivos, habilite 'Permitir acesso a todos os arquivos' nas configurações.")
+            toast("Dica: para acesso direto a pastas do sistema, ative 'Permitir acesso a todos os arquivos' nas configurações (opcional).")
         }
     }
 
-    /** Redireciona para a tela de acesso completo a arquivos. */
-    fun openAllFilesSettings() {
-        permissionsHelper.requestAllFilesAccess()
+    /** Redireciona para a tela de acesso completo a arquivos (opcional).
+     *  Retorna false se a tela não estiver disponível no dispositivo. */
+    fun openAllFilesSettings(): Boolean {
+        return permissionsHelper.requestAllFilesAccess()
     }
 
     // ---------- Theme ----------
