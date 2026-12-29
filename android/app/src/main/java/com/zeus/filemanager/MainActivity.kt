@@ -305,6 +305,11 @@ class MainActivity : AppCompatActivity() {
             lower.endsWith(".rvdata") || lower.endsWith(".rvdata2")) {
             copyToCacheAndOpen(file, name, RpgMakerViewerActivity::class.java); return
         }
+        // Modelos 3D (OBJ, STL, PLY, GLB, GLTF)
+        if (lower.endsWith(".obj") || lower.endsWith(".stl") || lower.endsWith(".ply") ||
+            lower.endsWith(".glb") || lower.endsWith(".gltf")) {
+            copyToCacheAndOpen(file, name, Model3DViewerActivity::class.java); return
+        }
         // EPUB
         if (lower.endsWith(".epub")) { copyToCacheAndOpen(file, name, EpubViewerActivity::class.java); return }
         // CBZ / CBR
