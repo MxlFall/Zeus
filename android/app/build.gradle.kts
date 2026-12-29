@@ -31,21 +31,21 @@ android {
     buildFeatures {
         viewBinding = true
     }
-    packagingOptions {
+    packaging {
         resources {
-            pickFirsts += [
+            pickFirsts.addAll(listOf(
                 "META-INF/DEPENDENCIES",
                 "META-INF/LICENSE",
                 "META-INF/LICENSE.txt",
                 "META-INF/NOTICE",
                 "META-INF/NOTICE.txt",
-            ]
-            excludes += [
+            ))
+            excludes.addAll(listOf(
                 "META-INF/INDEX.LIST",
                 "META-INF/*.SF",
                 "META-INF/*.DSA",
                 "META-INF/*.RSA",
-            ]
+            ))
         }
     }
 }
