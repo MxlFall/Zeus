@@ -5,12 +5,12 @@ plugins {
 
 android {
     namespace = "com.zeus.filemanager"
-    compileSdk = 34
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.zeus.filemanager"
-        minSdk = 26
-        targetSdk = 34
+        minSdk = 32
+        targetSdk = 36
         versionCode = 1
         versionName = "1.0"
     }
