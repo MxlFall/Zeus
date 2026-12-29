@@ -107,6 +107,12 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnTransferStation).setOnClickListener {
             startActivity(Intent(this, TransferStationActivity::class.java))
         }
+        findViewById<Button>(R.id.btnDualPane).setOnClickListener {
+            startActivity(Intent(this, DualPaneActivity::class.java))
+        }
+        findViewById<Button>(R.id.btnUsb).setOnClickListener {
+            startActivity(Intent(this, UsbActivity::class.java))
+        }
 
         // Ações de arquivo
         findViewById<Button>(R.id.btnAnalyze).setOnClickListener { analyzeCurrentFolder() }

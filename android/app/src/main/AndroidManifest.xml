@@ -113,6 +113,14 @@
             android:name=".TransferStationActivity"
             android:exported="false" />
 
+        <activity
+            android:name=".DualPaneActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".UsbActivity"
+            android:exported="false" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
