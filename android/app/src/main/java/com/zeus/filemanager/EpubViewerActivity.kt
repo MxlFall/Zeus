@@ -36,7 +36,7 @@ class EpubViewerActivity : AppCompatActivity() {
             ZipFile(epub).use { zip ->
                 val entries = zip.entries()
                 while (entries.hasMoreElements()) {
-                    val entry = entries.nextElement
+                    val entry = entries.nextElement() as java.util.zip.ZipEntry
                     val outFile = File(outDir, entry.name)
                     if (entry.isDirectory) { outFile.mkdirs(); continue }
                     outFile.parentFile?.mkdirs()
