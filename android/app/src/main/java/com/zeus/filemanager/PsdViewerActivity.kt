@@ -6,15 +6,20 @@ import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
 import java.io.File
 
-// Visualizador de PSD: lê a imagem composta e as layers, permitindo
-// navegar entre elas. (Composição de layers visíveis é fase futura.)
+// Visualizador de PSD: lê a imagem composta e as layers. Permite ocultar/
+// mostrar layers via checkbox e recompor a imagem composta resultante
+// (sem editar o arquivo original).
 class PsdViewerActivity : AppCompatActivity() {
 
     private lateinit var imageView: ImageView
     private lateinit var infoTv: TextView
-    private lateinit var layerSpinner: Spinner
-    private var layers: List<PsdReader.PsdLayer> = emptyList()
-    private var composite: Bitmap? = null
+    private lateinit var layerList: ListView
+
+    private var reader = PsdReader()
+    private var layers: MutableList<PsdReader.PsdLayer> = mutableListOf()
+    private var docWidth = 0
+    private var docHeight = 0
+    private var showComposite = true
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -22,13 +27,20 @@ class PsdViewerActivity : AppCompatActivity() {
 
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         infoTv = TextView(this).apply { setPadding(12, 8, 12, 8); textSize = 14f }
-        layerSpinner = Spinner(this)
+        val recomposeBtn = Button(this).apply {
+            text = "🔄 Ver composta (visíveis)"
+            setOnClickListener { showComposite = true; refreshList(); showCompositeImage() }
+        }
+        layerList = ListView(this)
         imageView = ImageView(this).apply {
             adjustViewBounds = true
             scaleType = ImageView.ScaleType.FIT_CENTER
         }
+
         root.addView(infoTv)
-        root.addView(layerSpinner)
+        root.addView(recomposeBtn)
+        root.addView(layerList, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         root.addView(imageView, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
@@ -38,37 +50,52 @@ class PsdViewerActivity : AppCompatActivity() {
 
     private fun load(file: File) {
         try {
-            val reader = PsdReader()
             val info = reader.readInfo(file)
-            composite = reader.readComposite(file)
-            layers = reader.readLayers(file)
+            docWidth = info.width; docHeight = info.height
+            layers = reader.readLayers(file).toMutableList()
             runOnUiThread {
-                infoTv.text = "${info.width}×${info.height} • ${info.channels} canais • ${layers.size} layer(s)"
-                val names = mutableListOf<String>()
-                names.add("Composta")
-                layers.forEachIndexed { i, l -> names.add("Layer ${i + 1}${if (l.visible) "" else " (oculta)"}") }
-                layerSpinner.adapter = ArrayAdapter(this,
-                    android.R.layout.simple_spinner_dropdown_item, names)
-                layerSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-                    override fun onItemSelected(parent: AdapterView<*>?, view: android.view.View?, pos: Int, id: Long) {
-                        showLayer(pos)
-                    }
-                    override fun onNothingSelected(parent: AdapterView<*>?) {}
-                }
-                showLayer(0)
+                infoTv.text = "${info.width}×${info.height} • ${layers.size} layer(s)"
+                refreshList()
+                showCompositeImage()
             }
         } catch (e: Exception) {
             runOnUiThread { infoTv.text = "Erro: ${e.message}" }
         }
     }
 
-    private fun showLayer(pos: Int) {
-        val bmp = if (pos == 0) composite else layers.getOrNull(pos - 1)?.bitmap
-        if (bmp != null) {
-            imageView.setImageBitmap(bmp)
-        } else {
-            imageView.setImageBitmap(null)
-            infoTv.text = "Layer ${pos} sem imagem renderizável"
+    private fun refreshList() {
+        layerList.adapter = object : BaseAdapter() {
+            override fun getCount() = layers.size
+            override fun getItem(p: Int) = layers[p]
+            override fun getItemId(p: Int) = p.toLong()
+            override fun getView(p: Int, convert: android.view.View?, parent: android.view.ViewGroup?): android.view.View {
+                val row = convert as? LinearLayout ?: LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = android.view.Gravity.CENTER_VERTICAL
+                    setPadding(8, 6, 8, 6)
+                }
+                row.removeAllViews()
+                val layer = layers[p]
+                val chk = CheckBox(context).apply {
+                    isChecked = layer.visible
+                    setOnCheckedChangeListener { _, isChecked ->
+                        layers[p] = layer.copy(visible = isChecked)
+                        showCompositeImage()
+                    }
+                }
+                val label = TextView(context).apply {
+                    text = "Layer ${p + 1} (${layer.right - layer.left}×${layer.bottom - layer.top})"
+                    textSize = 14f
+                }
+                row.addView(chk); row.addView(label)
+                return row
+            }
         }
+    }
+
+    private fun showCompositeImage() {
+        if (layers.isEmpty()) return
+        val bmp = reader.composeLayers(layers, docWidth, docHeight)
+        imageView.setImageBitmap(bmp)
     }
 }

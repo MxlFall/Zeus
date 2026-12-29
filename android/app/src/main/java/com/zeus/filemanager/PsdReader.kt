@@ -219,6 +219,22 @@ class PsdReader {
         }
     }
 
+    // Compoe as layers VISÍVEIS em um Bitmap do tamanho do documento.
+    // Respeita posição (left/top), opa e visibilidade. Não modifica o arquivo.
+    // A ordem dos records no PSD é do topo para a base; compomos de baixo para cima.
+    fun composeLayers(layers: List<PsdLayer>, canvasWidth: Int, canvasHeight: Int): Bitmap {
+        val result = Bitmap.createBitmap(canvasWidth, canvasHeight, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(result)
+        // Kompoe de baixo para cima: invertemos a ordem dos records.
+        for (layer in layers.asReversed()) {
+            if (!layer.visible) continue
+            val bmp = layer.bitmap ?: continue
+            val paint = android.graphics.Paint().apply { this.alpha = layer.opacity.coerceIn(0, 255) }
+            canvas.drawBitmap(bmp, layer.left.toFloat(), layer.top.toFloat(), paint)
+        }
+        return result
+    }
+
     // Decodifica PackBits RLE para uma linha de largura width.
     private fun packbitsDecode(compressed: ByteArray, width: Int): ByteArray {
         val out = ByteArray(width)
