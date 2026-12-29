@@ -1,4 +1,4 @@
-const CACHE = 'zeus-v1';
+const CACHE = 'zeus-v2';
 const ASSETS = [
   './',
   './index.html',
@@ -9,6 +9,10 @@ const ASSETS = [
   './js/filebrowser.js',
   './js/zip.js',
   './js/viewers.js',
+  './js/vault.js',
+  './js/analyzer.js',
+  './js/favorites.js',
+  './js/markdown.js',
   './assets/icon-192.png',
   './assets/icon-512.png',
 ];
@@ -30,11 +34,8 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
-  // Network-first para navegação, cache-first para assets
   if (request.mode === 'navigate') {
-    event.respondWith(
-      fetch(request).catch(() => caches.match('./index.html'))
-    );
+    event.respondWith(fetch(request).catch(() => caches.match('./index.html')));
     return;
   }
   event.respondWith(
