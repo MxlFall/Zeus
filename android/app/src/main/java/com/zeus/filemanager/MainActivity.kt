@@ -3,11 +3,11 @@ package com.zeus.filemanager
 import android.app.AlertDialog
 import android.content.Intent
 import android.net.Uri
-import androidx.core.graphics.drawable.IconCompat
 import android.os.Bundle
 import android.text.InputType
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.graphics.drawable.IconCompat
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.documentfile.provider.DocumentFile
@@ -45,7 +45,15 @@ class MainActivity : AppCompatActivity() {
     }
     private var currentCategory: Category = Category.ALL
 
-    // ---------- Ocultar arquivos / Favoritos / Recentes ----------
+    private fun matchesCategory(file: DocumentFile, cat: Category): Boolean {
+        if (cat == Category.ALL) return true
+        if (file.isDirectory) return false
+        val name = file.name?.lowercase() ?: return false
+        val ext = name.substringAfterLast('.', "")
+        return ext in cat.exts
+    }
+
+    // ---------- Ocultar / Favoritos / Recentes ----------
     private fun prefs() = getSharedPreferences("zeus_extras", MODE_PRIVATE)
     private fun getHiddenSet(): Set<String> =
         prefs().getStringSet("hidden", emptySet()) ?: emptySet()
@@ -70,14 +78,6 @@ class MainActivity : AppCompatActivity() {
         val list = recents.split(",").filter { it.isNotEmpty() }.toMutableList()
         list.remove(name); list.add(0, name)
         prefs().edit().putString("recents", list.take(50).joinToString(",")).apply()
-    }
-
-    private fun matchesCategory(file: DocumentFile, cat: Category): Boolean {
-        if (cat == Category.ALL) return true
-        if (file.isDirectory) return false
-        val name = file.name?.lowercase() ?: return false
-        val ext = name.substringAfterLast('.', "")
-        return ext in cat.exts
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -146,52 +146,7 @@ class MainActivity : AppCompatActivity() {
         refreshList()
     }
 
-    // Cria chips de categoria e atalhos pinned na tela inicial.
-    private fun setupCategoryChips() {
-        val container = findViewById<LinearLayout>(R.id.categoryChips)
-        Category.values().forEach { cat ->
-            val chip = Button(this).apply {
-                text = cat.label
-                setOnClickListener {
-                    currentCategory = cat
-                    refreshList()
-                }
-            }
-            container.addView(chip)
-        }
-    }
-
-    private fun createShortcuts() {
-        if (!ShortcutManagerCompat.isRequestPinShortcutSupported(this)) return
-        val shortcuts = Category.values().filter { it != Category.ALL }.map { cat ->
-            val intent = Intent(this, MainActivity::class.java).apply {
-                action = Intent.ACTION_VIEW
-                putExtra("category", cat.name)
-            }
-            ShortcutInfoCompat.Builder(this, "cat_${cat.name}")
-                .setShortLabel(cat.label)
-                .setLongLabel("Zeus — ${cat.label}")
-                .setIcon(IconCompat.createWithResource(this, R.drawable.ic_launcher))
-                .setIntent(intent)
-                .build()
-        }
-        ShortcutManagerCompat.requestPinShortcut(this,
-            ShortcutInfoCompat.Builder(this, "cat_all")
-                .setShortLabel("Zeus")
-                .setIcon(IconCompat.createWithResource(this, R.drawable.ic_launcher))
-                .setIntent(Intent(this, MainActivity::class.java))
-                .build(), null)
-        // Publica os shortcuts de categoria como dynamic shortcuts
-        ShortcutManagerCompat.pushDynamicShortcut(this,
-            ShortcutInfoCompat.Builder(this, "cat_all")
-                .setShortLabel("Zeus")
-                .setIcon(IconCompat.createWithResource(this, R.drawable.ic_launcher))
-                .setIntent(Intent(this, MainActivity::class.java))
-                .build())
-    }
-
     // ---------- Permissões em runtime ----------
-    // Fluxo escalonado: mídia -> notificações -> acesso completo a arquivos.
     private fun requestEssentialPermissions() {
         if (!permissionsHelper.hasMediaPermissions()) {
             permissionsHelper.requestMediaPermissions { granted ->
@@ -205,25 +160,20 @@ class MainActivity : AppCompatActivity() {
 
     private fun requestNotificationsThenStorage() {
         if (!permissionsHelper.hasNotificationsPermission()) {
-            permissionsHelper.requestNotifications { /* opcional */ requestStorageHint() }
+            permissionsHelper.requestNotifications { requestStorageHint() }
         } else {
             requestStorageHint()
         }
     }
 
     private fun requestStorageHint() {
-        // SAF (navegação/ações de arquivo) NÃO requer MANAGE_EXTERNAL_STORAGE.
-        // Este hint é apenas opcional para ops de acesso direto a java.io.File.
+        // SAF não requer MANAGE_EXTERNAL_STORAGE; hint é opcional.
         if (!permissionsHelper.hasAllFilesAccess()) {
-            toast("Dica: para acesso direto a pastas do sistema, ative 'Permitir acesso a todos os arquivos' nas configurações (opcional).")
+            toast("Dica: para acesso direto a pastas do sistema, ative 'Permitir acesso a todos os arquivos' (opcional).")
         }
     }
 
-    /** Redireciona para a tela de acesso completo a arquivos (opcional).
-     *  Retorna false se a tela não estiver disponível no dispositivo. */
-    fun openAllFilesSettings(): Boolean {
-        return permissionsHelper.requestAllFilesAccess()
-    }
+    fun openAllFilesSettings(): Boolean = permissionsHelper.requestAllFilesAccess()
 
     // ---------- Theme ----------
     private fun applySavedTheme() {
@@ -241,10 +191,39 @@ class MainActivity : AppCompatActivity() {
     private fun toggleTheme() {
         val prefs = getSharedPreferences("zeus", MODE_PRIVATE)
         val current = prefs.getInt("theme", 0)
-        val next = (current % 3 + 1) // cicla 0->1->2->0 (sistema->claro->escuro)
+        val next = (current % 3 + 1)
         prefs.edit().putInt("theme", next).apply()
         applySavedTheme()
         recreate()
+    }
+
+    // ---------- Categorias (chips + shortcuts) ----------
+    private fun setupCategoryChips() {
+        val container = findViewById<LinearLayout>(R.id.categoryChips)
+        Category.values().forEach { cat ->
+            val chip = Button(this).apply {
+                text = cat.label
+                setOnClickListener { currentCategory = cat; refreshList() }
+            }
+            container.addView(chip)
+        }
+    }
+
+    private fun createShortcuts() {
+        val icon = IconCompat.createWithResource(this, R.drawable.ic_launcher)
+        val cats = Category.values().filter { it != Category.ALL }.map { cat ->
+            val intent = Intent(this, MainActivity::class.java).apply {
+                action = Intent.ACTION_VIEW
+                putExtra("category", cat.name)
+            }
+            ShortcutInfoCompat.Builder(this, "cat_${cat.name}")
+                .setShortLabel(cat.label)
+                .setLongLabel("Zeus — ${cat.label}")
+                .setIcon(icon)
+                .setIntent(intent)
+                .build()
+        }
+        ShortcutManagerCompat.setDynamicShortcuts(this, cats)
     }
 
     // ---------- File browser (SAF) ----------
@@ -289,9 +268,9 @@ class MainActivity : AppCompatActivity() {
         }
         val files = dir.listFiles()
             .filter { it.isDirectory || matchesCategory(it, currentCategory) }
-            .filter { !isHidden(it.uri.toString()) } // oculta arquivos ocultos
+            .filter { !isHidden(it.uri.toString()) }
             .sortedWith(compareBy<DocumentFile> {
-                if (isFavorite(it.uri.toString())) 0 else 1 // favoritos primeiro
+                if (isFavorite(it.uri.toString())) 0 else 1
             }.thenBy { !it.isDirectory }.thenBy { it.name })
         tvPath.text = dir.name ?: "/"
         tvEmpty.visibility = if (files.isEmpty()) android.view.View.VISIBLE else android.view.View.GONE
@@ -305,37 +284,14 @@ class MainActivity : AppCompatActivity() {
         val name = file.name ?: return
         pushRecent(name)
         val lower = name.lowercase()
-        // Visualizador de quadrinhos CBZ (CBR requer lib RAR no futuro)
-        if (lower.endsWith(".cbz")) {
-            Thread {
-                val tmp = File(cacheDir, name)
-                contentResolver.openInputStream(file.uri)?.use { input ->
-                    tmp.outputStream().use { output -> input.copyTo(output) }
-                }
-                runOnUiThread {
-                    startActivity(Intent(this, ComicViewerActivity::class.java).apply {
-                        putExtra("file_path", tmp.absolutePath)
-                    })
-                }
-            }.start()
-            return
-        }
-        // Leitor de e-book EPUB
-        if (lower.endsWith(".epub")) {
-            Thread {
-                val tmp = File(cacheDir, name)
-                contentResolver.openInputStream(file.uri)?.use { input ->
-                    tmp.outputStream().use { output -> input.copyTo(output) }
-                }
-                runOnUiThread {
-                    startActivity(Intent(this, EpubViewerActivity::class.java).apply {
-                        putExtra("file_path", tmp.absolutePath)
-                    })
-                }
-            }.start()
-            return
-        }
-        // Visualizador SVG (WebView)
+
+        // EPUB
+        if (lower.endsWith(".epub")) { copyToCacheAndOpen(file, name, EpubViewerActivity::class.java); return }
+        // CBZ
+        if (lower.endsWith(".cbz")) { copyToCacheAndOpen(file, name, ComicViewerActivity::class.java); return }
+        // Markdown
+        if (lower.endsWith(".md") || lower.endsWith(".markdown")) { copyToCacheAndOpen(file, name, MarkdownActivity::class.java); return }
+        // SVG
         if (lower.endsWith(".svg")) {
             startActivity(Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(file.uri, "image/svg+xml")
@@ -343,38 +299,28 @@ class MainActivity : AppCompatActivity() {
             })
             return
         }
-        // Editor Markdown interno para .md/.markdown
-        if (lower.endsWith(".md") || lower.endsWith(".markdown")) {
-            // Copia para cache para edição via FileProvider
-            Thread {
-                val tmp = File(cacheDir, name)
-                contentResolver.openInputStream(file.uri)?.use { input ->
-                    tmp.outputStream().use { output -> input.copyTo(output) }
-                }
-                runOnUiThread {
-                    startActivity(Intent(this, MarkdownActivity::class.java).apply {
-                        putExtra("file_path", tmp.absolutePath)
-                    })
-                }
-            }.start()
-            return
-        }
-        val mime = file.type
+        // Default: intent externo
         val viewIntent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(currentDirUri(file), mime)
+            setDataAndType(file.uri, file.type)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         try {
             startActivity(Intent.createChooser(viewIntent, "Abrir com"))
         } catch (e: Exception) {
-            // fallback: ler como texto se possível
-            Toast.makeText(this, "Não foi possível abrir: ${e.message}", Toast.LENGTH_SHORT).show()
+            toast("Não foi possível abrir: ${e.message}")
         }
     }
 
-    private fun currentDirUri(file: DocumentFile): Uri {
-        // DocumentFile.getUri() dá o URI para grant
-        return file.uri
+    private fun copyToCacheAndOpen(file: DocumentFile, name: String, cls: Class<*>) {
+        Thread {
+            val tmp = File(cacheDir, name)
+            contentResolver.openInputStream(file.uri)?.use { input ->
+                tmp.outputStream().use { output -> input.copyTo(output) }
+            }
+            runOnUiThread {
+                startActivity(Intent(this, cls).apply { putExtra("file_path", tmp.absolutePath) })
+            }
+        }.start()
     }
 
     // ---------- ZIP ----------
@@ -394,67 +340,13 @@ class MainActivity : AppCompatActivity() {
                         zos.closeEntry()
                     }
                 }
-                runOnUiThread {
-                    shareFile(outFile, "application/zip")
-                    toast("ZIP criado")
-                }
+                runOnUiThread { shareFile(outFile, "application/zip"); toast("ZIP criado") }
             } catch (e: Exception) {
                 runOnUiThread { toast("Erro: ${e.message}") }
             }
         }.start()
     }
 
-    private fun pickZipToExtract() {
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            type = "application/zip"
-            addCategory(Intent.CATEGORY_OPENABLE)
-        }
-        startActivityForResult(intent, reqExtractZip)
-    }
-
-    private fun extractZip(uri: Uri) {
-        toast("Extraindo...")
-        Thread {
-            try {
-                val outDir = File(getExternalFilesDir(null), "zeus-extracted")
-                outDir.mkdirs()
-                contentResolver.openInputStream(uri)?.use { input ->
-                    ZipInputStream(input).use { zis ->
-                        var entry: ZipEntry? = zis.nextEntry
-                        while (entry != null) {
-                            val outFile = File(outDir, entry.name)
-                            if (entry.isDirectory) {
-                                outFile.mkdirs()
-                            } else {
-                                outFile.parentFile?.mkdirs()
-                                FileOutputStream(outFile).use { zis.copyTo(it) }
-                            }
-                            zis.closeEntry()
-                            entry = zis.nextEntry
-                        }
-                    }
-                }
-                runOnUiThread { toast("Extraído para ${outDir.absolutePath}") }
-            } catch (e: Exception) {
-                runOnUiThread { toast("Erro: ${e.message}") }
-            }
-        }.start()
-    }
-
-    // ---------- Compartilhar ----------
-    private fun shareFile(file: File, mime: String) {
-        DownloadManager(this).recordDownload(file.name, file.absolutePath)
-        val uri = androidx.core.content.FileProvider.getUriForFile(
-            this, "$packageName.fileprovider", file)
-        val intent = Intent(Intent.ACTION_SEND).apply {
-            type = mime
-            putExtra(Intent.EXTRA_STREAM, uri)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        startActivity(Intent.createChooser(intent, "Compartilhar"))
-    }
-
-    // ---------- ZIP de pasta inteira via TransferService (foreground) ----------
     private fun compressWholeFolder() {
         val dir = currentDir ?: run { toast("Abra uma pasta primeiro"); return }
         val start = {
@@ -477,8 +369,53 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // ---------- Ações de arquivo (SAF / DocumentFile) ----------
+    private fun pickZipToExtract() {
+        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            type = "application/zip"; addCategory(Intent.CATEGORY_OPENABLE)
+        }, reqExtractZip)
+    }
 
+    private fun extractZip(uri: Uri) {
+        toast("Extraindo...")
+        Thread {
+            try {
+                val outDir = File(getExternalFilesDir(null), "zeus-extracted")
+                outDir.mkdirs()
+                contentResolver.openInputStream(uri)?.use { input ->
+                    ZipInputStream(input).use { zis ->
+                        var entry: ZipEntry? = zis.nextEntry
+                        while (entry != null) {
+                            val outFile = File(outDir, entry.name)
+                            if (entry.isDirectory) outFile.mkdirs()
+                            else {
+                                outFile.parentFile?.mkdirs()
+                                FileOutputStream(outFile).use { zis.copyTo(it) }
+                            }
+                            zis.closeEntry()
+                            entry = zis.nextEntry
+                        }
+                    }
+                }
+                runOnUiThread { toast("Extraído para ${outDir.absolutePath}") }
+            } catch (e: Exception) {
+                runOnUiThread { toast("Erro: ${e.message}") }
+            }
+        }.start()
+    }
+
+    // ---------- Compartilhar / Download ----------
+    private fun shareFile(file: File, mime: String) {
+        DownloadManager(this).recordDownload(file.name, file.absolutePath)
+        val uri = androidx.core.content.FileProvider.getUriForFile(
+            this, "$packageName.fileprovider", file)
+        startActivity(Intent(Intent.ACTION_SEND).apply {
+            type = mime
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        })
+    }
+
+    // ---------- Ações de arquivo ----------
     private fun selectedFiles(): List<DocumentFile> {
         val dir = currentDir ?: return emptyList()
         return dir.listFiles().filter { !it.isDirectory && it.name in selected }
@@ -486,29 +423,22 @@ class MainActivity : AppCompatActivity() {
 
     private fun showTextInputDialog(title: String, prefill: String, onConfirm: (String) -> Unit) {
         val input = EditText(this).apply {
-            setText(prefill)
-            inputType = InputType.TYPE_CLASS_TEXT
+            setText(prefill); inputType = InputType.TYPE_CLASS_TEXT
             setSelection(prefill.length)
         }
-        AlertDialog.Builder(this)
-            .setTitle(title)
-            .setView(input)
+        AlertDialog.Builder(this).setTitle(title).setView(input)
             .setPositiveButton("OK") { _, _ ->
                 val value = input.text.toString().trim()
                 if (value.isNotEmpty()) onConfirm(value)
             }
-            .setNegativeButton("Cancelar", null)
-            .show()
+            .setNegativeButton("Cancelar", null).show()
     }
 
     private fun promptCreateFolder() {
         val dir = currentDir ?: run { toast("Abra uma pasta primeiro"); return }
         showTextInputDialog("Nome da nova pasta", "Nova Pasta") { name ->
-            try {
-                dir.createDirectory(name)
-                refreshList()
-                toast("Pasta criada: $name")
-            } catch (e: Exception) { toast("Erro: ${e.message}") }
+            try { dir.createDirectory(name); refreshList(); toast("Pasta criada: $name") }
+            catch (e: Exception) { toast("Erro: ${e.message}") }
         }
     }
 
@@ -517,8 +447,7 @@ class MainActivity : AppCompatActivity() {
         if (files.isEmpty()) { toast("Selecione ao menos um arquivo"); return }
         clipboard.clear()
         files.forEach { clipboard.add(ClipItem(it, move)) }
-        selected.clear()
-        refreshList()
+        selected.clear(); refreshList()
         toast("${files.size} item(ns) para ${if (move) "mover" else "copiar"}. Navegue e toque em Colar.")
     }
 
@@ -534,12 +463,11 @@ class MainActivity : AppCompatActivity() {
                     copyDocumentRecursive(clip.file, destDir)
                     if (clip.move) deleteRecursive(clip.file)
                     ok++
-                } catch (e: Exception) { /* continua */ }
+                } catch (e: Exception) { }
             }
             runOnUiThread {
                 if (items.all { it.move }) clipboard.clear()
-                refreshList()
-                toast("Colado: $ok/${items.size} item(ns)")
+                refreshList(); toast("Colado: $ok/${items.size} item(ns)")
             }
         }.start()
     }
@@ -550,10 +478,7 @@ class MainActivity : AppCompatActivity() {
         val file = files[0]
         showTextInputDialog("Novo nome", file.name ?: "") { newName ->
             try {
-                file.renameTo(newName)
-                selected.clear()
-                refreshList()
-                toast("Renomeado para: $newName")
+                file.renameTo(newName); selected.clear(); refreshList(); toast("Renomeado: $newName")
             } catch (e: Exception) { toast("Erro: ${e.message}") }
         }
     }
@@ -561,40 +486,29 @@ class MainActivity : AppCompatActivity() {
     private fun confirmDeleteSelected() {
         val files = selectedFiles()
         if (files.isEmpty()) { toast("Selecione ao menos um arquivo"); return }
-        AlertDialog.Builder(this)
-            .setTitle("Excluir ${files.size} item(ns)?")
+        AlertDialog.Builder(this).setTitle("Excluir ${files.size} item(ns)?")
             .setMessage("Esta ação não pode ser desfeita.")
             .setPositiveButton("Excluir") { _, _ ->
                 Thread {
                     files.forEach { runCatching { deleteRecursive(it) } }
-                    runOnUiThread {
-                        selected.clear()
-                        refreshList()
-                        toast("Exclusão concluída")
-                    }
+                    runOnUiThread { selected.clear(); refreshList(); toast("Exclusão concluída") }
                 }.start()
             }
-            .setNegativeButton("Cancelar", null)
-            .show()
+            .setNegativeButton("Cancelar", null).show()
     }
 
-    // Copia um DocumentFile (recursivamente se for pasta) para o diretório de destino.
     private fun copyDocumentRecursive(src: DocumentFile, destDir: DocumentFile) {
         if (src.isDirectory) {
             val newDir = destDir.createDirectory(src.name ?: "pasta")
             src.listFiles().forEach { copyDocumentRecursive(it, newDir) }
         } else {
-            val newFile = destDir.createFile(
-                src.type ?: "application/octet-stream", src.name ?: "arquivo")
+            val newFile = destDir.createFile(src.type ?: "application/octet-stream", src.name ?: "arquivo")
             contentResolver.openInputStream(src.uri)?.use { input ->
-                contentResolver.openOutputStream(newFile.uri)?.use { output ->
-                    input.copyTo(output)
-                }
+                contentResolver.openOutputStream(newFile.uri)?.use { output -> input.copyTo(output) }
             }
         }
     }
 
-    // Exclui um DocumentFile recursivamente.
     private fun deleteRecursive(doc: DocumentFile) {
         if (doc.isDirectory) doc.listFiles().forEach { deleteRecursive(it) }
         doc.delete()
@@ -605,7 +519,7 @@ class MainActivity : AppCompatActivity() {
         val dir = currentDir ?: run { toast("Abra uma pasta primeiro"); return }
         Thread {
             val files = dir.listFiles().filter { !it.isDirectory }
-            val cats = mutableMapOf<String, Pair<Int, Long>>() // cat -> (count, size)
+            val cats = mutableMapOf<String, Pair<Int, Long>>()
             var total = 0L
             for (f in files) {
                 val name = f.name?.lowercase() ?: continue
@@ -627,16 +541,14 @@ class MainActivity : AppCompatActivity() {
             val lines = cats.entries.sortedByDescending { it.value.second }
                 .map { "${it.key}: ${it.value.first} arq — ${formatSize(it.value.second)}" }
             runOnUiThread {
-                AlertDialog.Builder(this)
-                    .setTitle("Análise de ${dir.name}")
+                AlertDialog.Builder(this).setTitle("Análise de ${dir.name}")
                     .setMessage((listOf("Total: ${formatSize(total)} em ${files.size} arquivo(s)") + lines).joinToString("\n"))
-                    .setPositiveButton("Ok", null)
-                    .show()
+                    .setPositiveButton("Ok", null).show()
             }
         }.start()
     }
 
-    // Menu de ações de um arquivo (longo-toque): ocultar, favoritar, abrir.
+    // ---------- Menu de ações (longo-toque) ----------
     private fun showFileActions(file: DocumentFile) {
         val path = file.uri.toString()
         val name = file.name ?: return
@@ -644,21 +556,25 @@ class MainActivity : AppCompatActivity() {
         items.add(if (isHidden(path)) "Mostrar" else "Ocultar")
         items.add(if (isFavorite(path)) "Remover dos favoritos" else "Fixar nos favoritos")
         items.add("Abrir")
-        AlertDialog.Builder(this)
-            .setTitle(name)
+        AlertDialog.Builder(this).setTitle(name)
             .setItems(items.toTypedArray()) { _, which ->
                 when (which) {
                     0 -> { toggleHidden(path); refreshList(); toast(if (isHidden(path)) "Oculto" else "Visível") }
                     1 -> { toggleFavorite(path); refreshList(); toast("Favoritos atualizados") }
                     2 -> openFile(file)
                 }
-            }
-            .show()
+            }.show()
     }
 
-    private fun toast(msg: String) {
-        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+    // ---------- Util ----------
+    private fun formatSize(bytes: Long): String {
+        if (bytes < 1024) return "$bytes B"
+        if (bytes < 1024 * 1024) return "%.1f KB".format(bytes / 1024.0)
+        if (bytes < 1024 * 1024 * 1024) return "%.1f MB".format(bytes / 1024.0 / 1024.0)
+        return "%.2f GB".format(bytes / 1024.0 / 1024.0 / 1024.0)
     }
+
+    private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
 }
 
 // ---------- Adapter ----------

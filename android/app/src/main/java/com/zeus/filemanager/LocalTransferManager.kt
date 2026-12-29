@@ -143,17 +143,20 @@ class LocalTransferManager(private val context: Context) {
     }
 
     // ---------- Permissões (públicas para a UI) ----------
-    fun canUseWifi(): Boolean =
-        Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-        ContextCompat.checkSelfPermission(context, Manifest.permission.NEARBY_WIFI_DEVICES)
+    fun canUseWifi(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
+        return ContextCompat.checkSelfPermission(context, Manifest.permission.NEARBY_WIFI_DEVICES)
             == PackageManager.PERMISSION_GRANTED
+    }
 
-    fun canUseBluetooth(): Boolean =
-        Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
-        (ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT)
-            == PackageManager.PERMISSION_GRANTED &&
-         ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_SCAN)
-            == PackageManager.PERMISSION_GRANTED)
+    fun canUseBluetooth(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
+        val connect = ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT)
+            == PackageManager.PERMISSION_GRANTED
+        val scan = ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_SCAN)
+            == PackageManager.PERMISSION_GRANTED
+        return connect && scan
+    }
 
     private fun hasWifiPermission(): Boolean = canUseWifi()
     private fun hasBluetoothPermission(): Boolean = canUseBluetooth()

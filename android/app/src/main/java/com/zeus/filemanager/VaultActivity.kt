@@ -100,7 +100,7 @@ class VaultActivity : AppCompatActivity() {
             // Precisa de cipher autenticada por biometria
             val cipher = vault.newEncryptCipher()
             biometricPrompt(BiometricPrompt.CryptoObject(cipher), "Autorize para criptografar") { crypto ->
-                val c = crypto?.cryptoObject?.cipher ?: cipher
+                val c = crypto?.cipher ?: cipher
                 Thread {
                     try {
                         vault.encryptFileWithCipher(uri, name, c)
@@ -130,7 +130,7 @@ class VaultActivity : AppCompatActivity() {
             val iv = readIv(inFile)
             val cipher = vault.newDecryptCipher(iv)
             biometricPrompt(BiometricPrompt.CryptoObject(cipher), "Autorize para descriptografar") { crypto ->
-                val c = crypto?.cryptoObject?.cipher ?: cipher
+                val c = crypto?.cipher ?: cipher
                 Thread {
                     try {
                         vault.decryptFileWithCipher(vaultName, outFile, c)
