@@ -52,7 +52,7 @@ class CastActivity : AppCompatActivity() {
 
         deviceList = ListView(this)
         root.addView(deviceList, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f, 12f))
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
 
         urlText = TextView(this).apply {
             text = "URL de transmissao aparecera aqui."
