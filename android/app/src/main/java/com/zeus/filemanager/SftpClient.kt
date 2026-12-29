@@ -48,7 +48,9 @@ class SftpClient(
 
     fun listFiles(path: String = "."): List<String> {
         return try {
-            ch().ls(path).map { it.getFilename() }
+            ch().ls(path).map { entry ->
+                entry.javaClass.getMethod("getFilename").invoke(entry) as String
+            }
         } catch (e: SftpException) {
             error("Falha ao listar $path: ${e.message}")
         }

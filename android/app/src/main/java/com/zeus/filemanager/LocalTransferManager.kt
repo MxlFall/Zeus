@@ -9,23 +9,16 @@ import android.content.pm.PackageManager
 import android.net.wifi.p2p.WifiP2pConfig
 import android.net.wifi.p2p.WifiP2pManager
 import android.os.Build
-import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import androidx.core.content.ContextCompat
 import java.io.File
-import java.io.FileInputStream
 import java.io.OutputStream
 import java.net.InetSocketAddress
-import java.net.ServerSocket
 import java.net.Socket
 import java.util.UUID
 
-// Gerenciador de transferência local P2P:
-//  - Wi-Fi Direct (WiFiP2pManager): descoberta de peers e conexão; transferência
-//    via socket TCP entre os devices na rede local.
-//  - Bluetooth P2P (BluetoothAdapter/BluetoothSocket): descoberta de devices e
-//    conexão para envio de arquivos.
+// Gerenciador de transferência local P2P (Wi-Fi Direct e Bluetooth).
 // Mantém estados limpos e tratamento de erro.
 class LocalTransferManager(private val context: Context) {
 
@@ -42,28 +35,33 @@ class LocalTransferManager(private val context: Context) {
     fun setListener(l: (State, String?) -> Unit) { listener = l }
 
     private fun setState(s: State, err: String? = null) {
-        state = s; errorMessage = err
+        state = s
+        errorMessage = err
         handler.post { listener?.invoke(s, err) }
     }
 
     // ================= WI-FI DIRECT =================
-    private val wifiManager = context.getSystemService(Context.WIFI_P2P_SERVICE) as WifiP2pManager
-    private val wifiChannel = wifiManager.initialize(context, context.mainLooper, null)
+    private val wifiManager by lazy {
+        context.getSystemService(Context.WIFI_P2P_SERVICE) as WifiP2pManager
+    }
+    private val wifiChannel by lazy {
+        wifiManager.initialize(context, context.mainLooper, null)
+    }
 
-    private val wifiCallback = object : WifiP2pManager.ActionListener {
+    private val wifiActionListener = object : WifiP2pManager.ActionListener {
         override fun onSuccess() { setState(State.DISCOVERING) }
         override fun onFailure(reason: Int) { setState(State.ERROR, "Wi-Fi Direct falha: $reason") }
     }
 
     fun startWifiDiscovery() {
-        if (!hasWifiPermission()) { setState(State.ERROR, "Permissão NEARBY_WIFI_DEVICES necessária"); return }
-        wifiManager.requestPeers(wifiChannel, object : WifiP2pManager.PeerListListener {
-            override fun onPeersAvailable(peers: android.net.wifi.p2p.WifiP2pDeviceList) {
-                // Peers encontrados; o usuário seleciona um para conectar.
-                setState(State.DISCOVERING)
-            }
+        if (!canUseWifi()) { setState(State.ERROR, "Permissão NEARBY_WIFI_DEVICES necessária"); return }
+        wifiManager.discoverPeers(wifiChannel, wifiActionListener)
+    }
+
+    fun requestPeers() {
+        wifiManager.requestPeers(wifiChannel, WifiP2pManager.PeerListListener { peers ->
+            setState(State.DISCOVERING)
         })
-        wifiManager.discoverPeers(wifiChannel, wifiCallback)
     }
 
     fun connectWifiDevice(device: android.net.wifi.p2p.WifiP2pDevice) {
@@ -77,7 +75,6 @@ class LocalTransferManager(private val context: Context) {
         })
     }
 
-    // Envia arquivo via socket TCP para o device conectado (IP obtido após conexão).
     fun sendFileWifi(file: File, hostAddress: String, port: Int = 8988) {
         setState(State.TRANSFERRING)
         Thread {
@@ -98,15 +95,17 @@ class LocalTransferManager(private val context: Context) {
     // ============ BLUETOOTH P2P ============
     private val btAdapter: BluetoothAdapter? = BluetoothAdapter.getDefaultAdapter()
     private var btSocket: BluetoothSocket? = null
-    private val btUuid: UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB") // SPP
+    private val btUuid: UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
 
     fun btEnabled(): Boolean = btAdapter?.isEnabled == true
 
-    fun getBondedDevices(): List<BluetoothDevice> =
-        if (hasBluetoothPermission()) btAdapter?.bondedDevices?.toList() ?: emptyList() else emptyList()
+    fun getBondedDevices(): List<BluetoothDevice> {
+        if (!canUseBluetooth()) return emptyList()
+        return btAdapter?.bondedDevices?.toList() ?: emptyList()
+    }
 
     fun connectBluetooth(device: BluetoothDevice) {
-        if (!hasBluetoothPermission()) { setState(State.ERROR, "Permissão BLUETOOTH_CONNECT necessária"); return }
+        if (!canUseBluetooth()) { setState(State.ERROR, "Permissão Bluetooth necessária"); return }
         try {
             btSocket?.close()
             val socket = device.createRfcommSocketToServiceRecord(btUuid)
@@ -121,7 +120,8 @@ class LocalTransferManager(private val context: Context) {
     }
 
     fun sendFileBluetooth(file: File) {
-        val socket = btSocket ?: run { setState(State.ERROR, "Bluetooth não conectado"); return }
+        val socket = btSocket
+        if (socket == null) { setState(State.ERROR, "Bluetooth não conectado"); return }
         setState(State.TRANSFERRING)
         Thread {
             try {
@@ -136,28 +136,23 @@ class LocalTransferManager(private val context: Context) {
     }
 
     fun disconnect() {
-        try { btSocket?.close() } catch (e: Exception) {}
+        try { btSocket?.close() } catch (e: Exception) { }
         btSocket = null
         connectedDeviceName = null
         setState(State.IDLE)
     }
 
-    // ---------- Permissões (públicas para a UI) ----------
+    // ---------- Permissões ----------
     fun canUseWifi(): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
-        return ContextCompat.checkSelfPermission(context, Manifest.permission.NEARBY_WIFI_DEVICES)
-            == PackageManager.PERMISSION_GRANTED
+        val r = ContextCompat.checkSelfPermission(context, Manifest.permission.NEARBY_WIFI_DEVICES)
+        return r == PackageManager.PERMISSION_GRANTED
     }
 
     fun canUseBluetooth(): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
-        val connect = ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT)
-            == PackageManager.PERMISSION_GRANTED
-        val scan = ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_SCAN)
-            == PackageManager.PERMISSION_GRANTED
-        return connect && scan
+        val c = ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT)
+        val s = ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_SCAN)
+        return c == PackageManager.PERMISSION_GRANTED && s == PackageManager.PERMISSION_GRANTED
     }
-
-    private fun hasWifiPermission(): Boolean = canUseWifi()
-    private fun hasBluetoothPermission(): Boolean = canUseBluetooth()
 }
