@@ -2,11 +2,14 @@ package com.zeus.filemanager
 
 import android.app.AlertDialog
 import android.content.Intent
+import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Bundle
 import android.text.InputType
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.pm.ShortcutInfoCompat
+import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.documentfile.provider.DocumentFile
 import java.io.File
 import java.io.FileOutputStream
@@ -30,6 +33,25 @@ class MainActivity : AppCompatActivity() {
 
     private val reqOpenFolder = 1001
     private val reqExtractZip = 1002
+
+    // ---------- Categorias ----------
+    private enum class Category(val label: String, val exts: Set<String>) {
+        ALL("Todas", emptySet()),
+        IMAGES("Imagens", setOf("png","jpg","jpeg","gif","webp","bmp","svg")),
+        VIDEOS("Vídeos", setOf("mp4","mkv","avi","mov","webm")),
+        AUDIO("Áudios", setOf("mp3","wav","ogg","m4a","aac","flac")),
+        DOCS("Documentos", setOf("pdf","doc","docx","txt","md","xls","xlsx","ppt","pptx")),
+        APKS("APKs", setOf("apk")),
+    }
+    private var currentCategory: Category = Category.ALL
+
+    private fun matchesCategory(file: DocumentFile, cat: Category): Boolean {
+        if (cat == Category.ALL) return true
+        if (file.isDirectory) return false
+        val name = file.name?.lowercase() ?: return false
+        val ext = name.substringAfterLast('.', "")
+        return ext in cat.exts
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -71,6 +93,65 @@ class MainActivity : AppCompatActivity() {
 
         applySavedTheme()
         requestEssentialPermissions()
+        setupCategoryChips()
+        createShortcuts()
+        handleCategoryIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleCategoryIntent(intent)
+    }
+
+    private fun handleCategoryIntent(intent: Intent?) {
+        val catName = intent?.getStringExtra("category") ?: return
+        val cat = Category.values().firstOrNull { it.name == catName } ?: return
+        currentCategory = cat
+        refreshList()
+    }
+
+    // Cria chips de categoria e atalhos pinned na tela inicial.
+    private fun setupCategoryChips() {
+        val container = findViewById<LinearLayout>(R.id.categoryChips)
+        Category.values().forEach { cat ->
+            val chip = Button(this).apply {
+                text = cat.label
+                setOnClickListener {
+                    currentCategory = cat
+                    refreshList()
+                }
+            }
+            container.addView(chip)
+        }
+    }
+
+    private fun createShortcuts() {
+        if (!ShortcutManagerCompat.isRequestPinShortcutSupported(this)) return
+        val shortcuts = Category.values().filter { it != Category.ALL }.map { cat ->
+            val intent = Intent(this, MainActivity::class.java).apply {
+                action = Intent.ACTION_VIEW
+                putExtra("category", cat.name)
+            }
+            ShortcutInfoCompat.Builder(this, "cat_${cat.name}")
+                .setShortLabel(cat.label)
+                .setLongLabel("Zeus — ${cat.label}")
+                .setIcon(Icon.createWithResource(this, R.drawable.ic_launcher))
+                .setIntent(intent)
+                .build()
+        }
+        ShortcutManagerCompat.requestPinShortcut(this,
+            ShortcutInfoCompat.Builder(this, "cat_all")
+                .setShortLabel("Zeus")
+                .setIcon(Icon.createWithResource(this, R.drawable.ic_launcher))
+                .setIntent(Intent(this, MainActivity::class.java))
+                .build(), null)
+        // Publica os shortcuts de categoria como static shortcuts
+        ShortcutManagerCompat.pushDynamicShortcut(this,
+            ShortcutInfoCompat.Builder(this, "cat_all")
+                .setShortLabel("Zeus")
+                .setIcon(Icon.createWithResource(this, R.drawable.ic_launcher))
+                .setIntent(Intent(this, MainActivity::class.java))
+                .build())
     }
 
     // ---------- Permissões em runtime ----------
@@ -170,7 +251,9 @@ class MainActivity : AppCompatActivity() {
             tvPath.text = ""
             return
         }
-        val files = dir.listFiles().sortedWith(compareBy<DocumentFile> { !it.isDirectory }.thenBy { it.name })
+        val files = dir.listFiles()
+            .filter { it.isDirectory || matchesCategory(it, currentCategory) }
+            .sortedWith(compareBy<DocumentFile> { !it.isDirectory }.thenBy { it.name })
         tvPath.text = dir.name ?: "/"
         tvEmpty.visibility = if (files.isEmpty()) android.view.View.VISIBLE else android.view.View.GONE
         fileList.visibility = if (files.isEmpty()) android.view.View.GONE else android.view.View.VISIBLE
