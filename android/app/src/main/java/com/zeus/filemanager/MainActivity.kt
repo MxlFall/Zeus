@@ -499,10 +499,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun copyDocumentRecursive(src: DocumentFile, destDir: DocumentFile) {
         if (src.isDirectory) {
-            val newDir = destDir.createDirectory(src.name ?: "pasta")
+            val newDir = destDir.createDirectory(src.name ?: "pasta") ?: return
             src.listFiles().forEach { copyDocumentRecursive(it, newDir) }
         } else {
-            val newFile = destDir.createFile(src.type ?: "application/octet-stream", src.name ?: "arquivo")
+            val newFile = destDir.createFile(
+                src.type ?: "application/octet-stream", src.name ?: "arquivo") ?: return
             contentResolver.openInputStream(src.uri)?.use { input ->
                 contentResolver.openOutputStream(newFile.uri)?.use { output -> input.copyTo(output) }
             }
