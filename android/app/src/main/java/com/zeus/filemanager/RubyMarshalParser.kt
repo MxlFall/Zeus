@@ -12,7 +12,7 @@ import java.nio.ByteOrder
 object RubyMarshalParser {
 
     sealed class RubyValue {
-        data class Nil : RubyValue()
+        class Nil : RubyValue()
         data class Bool(val value: Boolean) : RubyValue()
         data class Fixnum(val value: Long) : RubyValue()
         data class Bignum(val value: String) : RubyValue()
