@@ -104,6 +104,9 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnLocalTransfer).setOnClickListener {
             startActivity(Intent(this, LocalTransferActivity::class.java))
         }
+        findViewById<Button>(R.id.btnTransferStation).setOnClickListener {
+            startActivity(Intent(this, TransferStationActivity::class.java))
+        }
 
         // Ações de arquivo
         findViewById<Button>(R.id.btnAnalyze).setOnClickListener { analyzeCurrentFolder() }

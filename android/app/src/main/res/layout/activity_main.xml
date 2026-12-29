@@ -78,6 +78,12 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="📡 Local" />
+
+        <Button
+            android:id="@+id/btnTransferStation"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="🌐 Transfer" />
     </LinearLayout>
 
     <!-- Toolbar de ações de arquivo -->
