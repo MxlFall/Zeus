@@ -23,6 +23,32 @@ class CloudActivity : AppCompatActivity() {
             setPadding(16, 16, 16, 16)
         }
 
+        // Botões de acesso rápido às nuvens populares (WebView)
+        val quickCloudsLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        CloudWebViewActivity.CLOUD_SERVICES.forEach { (name, url) ->
+            val btn = Button(this).apply {
+                text = name
+                textSize = 10f
+                setOnClickListener {
+                    val intent = android.content.Intent(this@CloudActivity, CloudWebViewActivity::class.java)
+                    intent.putExtra(CloudWebViewActivity.EXTRA_URL, url)
+                    intent.putExtra(CloudWebViewActivity.EXTRA_TITLE, name)
+                    startActivity(intent)
+                }
+            }
+            quickCloudsLayout.addView(btn)
+        }
+        root.addView(quickCloudsLayout)
+
+        val divider = TextView(this).apply {
+            text = "── ou configure WebDAV ──"
+            textSize = 12f
+            setPadding(0, 8, 0, 8)
+        }
+        root.addView(divider)
+
         fun input(hint: String, inputType: Int = android.text.InputType.TYPE_CLASS_TEXT): EditText =
             EditText(this).apply { this.hint = hint; this.inputType = inputType }
 

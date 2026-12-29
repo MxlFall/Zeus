@@ -145,6 +145,10 @@
             android:name=".CastActivity"
             android:exported="false" />
 
+        <activity
+            android:name=".CloudWebViewActivity"
+            android:exported="false" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
