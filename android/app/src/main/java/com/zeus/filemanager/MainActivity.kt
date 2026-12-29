@@ -296,10 +296,14 @@ class MainActivity : AppCompatActivity() {
 
         // PSD (imagem composta)
         if (lower.endsWith(".psd")) { copyToCacheAndOpen(file, name, PsdViewerActivity::class.java); return }
+        // IPV (IBIS Paint)
+        if (lower.endsWith(".ipv")) { copyToCacheAndOpen(file, name, IpvViewerActivity::class.java); return }
+        // TGA (Truevision)
+        if (lower.endsWith(".tga")) { copyToCacheAndOpen(file, name, TgaViewerActivity::class.java); return }
         // EPUB
         if (lower.endsWith(".epub")) { copyToCacheAndOpen(file, name, EpubViewerActivity::class.java); return }
-        // CBZ
-        if (lower.endsWith(".cbz")) { copyToCacheAndOpen(file, name, ComicViewerActivity::class.java); return }
+        // CBZ / CBR
+        if (lower.endsWith(".cbz") || lower.endsWith(".cbr")) { copyToCacheAndOpen(file, name, ComicViewerActivity::class.java); return }
         // Markdown
         if (lower.endsWith(".md") || lower.endsWith(".markdown")) { copyToCacheAndOpen(file, name, MarkdownActivity::class.java); return }
         // SVG

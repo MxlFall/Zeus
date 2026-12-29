@@ -2,84 +2,173 @@ package com.zeus.filemanager
 
 import android.graphics.BitmapFactory
 import android.os.Bundle
-import android.widget.*
+import android.widget.Button
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import com.github.junrar.Archive
 import java.io.File
-import java.util.zip.ZipInputStream
+import java.util.zip.ZipFile
 
-// Visualizador de quadrinhos CBZ (ZIP de imagens) e CBR (requer lib RAR no futuro).
-// Exibe as imagens do archive em uma galeria vertical com navegação.
 class ComicViewerActivity : AppCompatActivity() {
 
     private lateinit var imageView: ImageView
-    private lateinit var infoTv: TextView
-    private val images = mutableListOf<ByteArray>()
-    private var index = 0
+    private lateinit var infoText: TextView
+    private lateinit var pageInfo: TextView
+    private var pages = listOf<Pair<String, ByteArray>>()
+    private var currentPage = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val path = intent.getStringExtra("file_path") ?: run { finish(); return }
 
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+        val path = intent.getStringExtra("path") ?: run {
+            finish()
+            return
         }
-        infoTv = TextView(this).apply { setPadding(12, 8, 12, 8); textSize = 14f }
+        val file = File(path)
+
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(16, 16, 16, 16)
+        }
+
+        infoText = TextView(this).apply {
+            text = "Abrindo comic..."
+            textSize = 14f
+        }
+        container.addView(infoText)
+
+        pageInfo = TextView(this).apply {
+            text = ""
+            textSize = 12f
+        }
+        container.addView(pageInfo)
+
         imageView = ImageView(this).apply {
-            adjustViewBounds = true
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                0, 1f
+            )
             scaleType = ImageView.ScaleType.FIT_CENTER
         }
-        val navLayout = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val prevBtn = Button(this).apply { text = "◀"; setOnClickListener { navigate(-1) } }
-        val nextBtn = Button(this).apply { text = "▶"; setOnClickListener { navigate(1) } }
-        navLayout.addView(prevBtn); navLayout.addView(nextBtn)
+        container.addView(imageView)
 
-        root.addView(infoTv)
-        root.addView(imageView, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
-        root.addView(navLayout)
-        setContentView(root)
+        val navLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        val prevBtn = Button(this).apply {
+            text = "Anterior"
+            setOnClickListener { showPage(currentPage - 1) }
+        }
+        val nextBtn = Button(this).apply {
+            text = "Proxima"
+            setOnClickListener { showPage(currentPage + 1) }
+        }
+        navLayout.addView(prevBtn)
+        navLayout.addView(nextBtn)
+        container.addView(navLayout)
 
-        Thread { loadCbz(File(path)) }.start()
+        setContentView(container)
+        title = file.name
+
+        loadComic(file)
     }
 
-    private fun loadCbz(file: File) {
-        images.clear()
+    private fun loadComic(file: File) {
+        val ext = file.extension.lowercase()
         try {
-            ZipInputStream(file.inputStream()).use { zis ->
-                var entry = zis.nextEntry
-                while (entry != null) {
-                    if (!entry.isDirectory) {
-                        val name = entry.name.lowercase()
-                        if (name.endsWith(".png") || name.endsWith(".jpg") || name.endsWith(".jpeg") || name.endsWith(".webp")) {
-                            images.add(zis.readBytes())
-                        }
-                    }
-                    zis.closeEntry()
-                    entry = zis.nextEntry
+            when (ext) {
+                "cbr", "rar" -> loadRar(file)
+                "cbz", "zip" -> loadZip(file)
+                else -> {
+                    infoText.text = "Formato nao suportado: .$ext (use CBR ou CBZ)"
                 }
             }
         } catch (e: Exception) {
-            runOnUiThread { toast("Erro ao ler CBZ: ${e.message}") }
+            infoText.text = "Erro ao abrir comic: ${e.message}"
+        }
+    }
+
+    private fun loadRar(file: File) {
+        val archive = Archive(file)
+        val imageExtensions = setOf("jpg", "jpeg", "png", "gif", "webp", "bmp")
+
+        val imageEntries = archive.fileHeaders
+            .filter { header ->
+                val ext = header.fileName.substringAfterLast('.', "").lowercase()
+                ext in imageExtensions && !header.isDirectory
+            }
+            .sortedBy { it.fileName }
+
+        if (imageEntries.isEmpty()) {
+            infoText.text = "Nenhuma imagem encontrada no comic."
+            archive.close()
             return
         }
-        runOnUiThread {
-            if (images.isEmpty()) { toast("Nenhuma imagem encontrada no CBZ"); return@runOnUiThread }
-            showImage(0)
+
+        val loadedPages = mutableListOf<Pair<String, ByteArray>>()
+        for (header in imageEntries) {
+            try {
+                archive.getInputStream(header).use { inputStream ->
+                    loadedPages.add(header.fileName to inputStream.readBytes())
+                }
+            } catch (e: Exception) {
+                // Skip corrupted entries
+            }
+        }
+        archive.close()
+
+        pages = loadedPages
+        infoText.text = "CBR: ${pages.size} paginas"
+        showPage(0)
+    }
+
+    private fun loadZip(file: File) {
+        val zipFile = ZipFile(file)
+        val imageExtensions = setOf("jpg", "jpeg", "png", "gif", "webp", "bmp")
+
+        val entries = zipFile.entries().toList()
+            .filter { entry ->
+                val ext = entry.name.substringAfterLast('.', "").lowercase()
+                ext in imageExtensions && !entry.isDirectory
+            }
+            .sortedBy { it.name }
+
+        if (entries.isEmpty()) {
+            infoText.text = "Nenhuma imagem encontrada no comic."
+            zipFile.close()
+            return
+        }
+
+        val loadedPages = mutableListOf<Pair<String, ByteArray>>()
+        for (entry in entries) {
+            try {
+                zipFile.getInputStream(entry).use { inputStream ->
+                    loadedPages.add(entry.name to inputStream.readBytes())
+                }
+            } catch (e: Exception) {
+                // Skip corrupted entries
+            }
+        }
+        zipFile.close()
+
+        pages = loadedPages
+        infoText.text = "CBZ: ${pages.size} paginas"
+        showPage(0)
+    }
+
+    private fun showPage(index: Int) {
+        if (pages.isEmpty()) return
+        currentPage = index.coerceIn(0, pages.size - 1)
+
+        val (name, bytes) = pages[currentPage]
+        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        if (bitmap != null) {
+            imageView.setImageBitmap(bitmap)
+            pageInfo.text = "Pagina ${currentPage + 1}/${pages.size}: $name"
+        } else {
+            pageInfo.text = "Erro ao carregar pagina: $name"
         }
     }
-
-    private fun showImage(i: Int) {
-        index = (i + images.size) % images.size
-        val bytes = images[index]
-        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-        imageView.setImageBitmap(bitmap)
-        infoTv.text = "Página ${index + 1}/${images.size}"
-    }
-
-    private fun navigate(delta: Int) {
-        if (images.isEmpty()) return
-        showImage(index + delta)
-    }
-
-    private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
 }
