@@ -1,0 +1,266 @@
+package com.zeus.filemanager
+
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.widget.*
+import androidx.appcompat.app.AppCompatActivity
+import androidx.documentfile.provider.DocumentFile
+import java.io.File
+import java.io.FileOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
+
+class MainActivity : AppCompatActivity() {
+
+    private var currentDir: DocumentFile? = null
+    private val selected = mutableSetOf<String>()
+    private lateinit var fileList: ListView
+    private lateinit var tvPath: TextView
+    private lateinit var tvEmpty: TextView
+    private var adapter: FileAdapter? = null
+
+    private val reqOpenFolder = 1001
+    private val reqExtractZip = 1002
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_main)
+
+        fileList = findViewById(R.id.fileList)
+        tvPath = findViewById(R.id.tvPath)
+        tvEmpty = findViewById(R.id.tvEmpty)
+
+        findViewById<Button>(R.id.btnOpenFolder).setOnClickListener { openFolderPicker() }
+        findViewById<Button>(R.id.btnZipSelected).setOnClickListener { compressSelected() }
+        findViewById<Button>(R.id.btnExtract).setOnClickListener { pickZipToExtract() }
+        findViewById<Button>(R.id.btnVault).setOnClickListener {
+            startActivity(Intent(this, VaultActivity::class.java))
+        }
+        findViewById<Button>(R.id.btnTheme).setOnClickListener { toggleTheme() }
+
+        fileList.setOnItemClickListener { _, _, position, _ ->
+            val entry = adapter?.getItem(position) ?: return@setOnItemClickListener
+            if (entry.isDirectory) navigateInto(entry.file)
+            else openFile(entry.file)
+        }
+
+        applySavedTheme()
+    }
+
+    // ---------- Theme ----------
+    private fun applySavedTheme() {
+        val mode = getSharedPreferences("zeus", MODE_PRIVATE).getInt("theme", 0)
+        when (mode) {
+            1 -> androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(
+                androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO)
+            2 -> androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(
+                androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES)
+            else -> androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(
+                androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
+        }
+    }
+
+    private fun toggleTheme() {
+        val prefs = getSharedPreferences("zeus", MODE_PRIVATE)
+        val current = prefs.getInt("theme", 0)
+        val next = (current % 3 + 1) // cicla 0->1->2->0 (sistema->claro->escuro)
+        prefs.edit().putInt("theme", next).apply()
+        applySavedTheme()
+        recreate()
+    }
+
+    // ---------- File browser (SAF) ----------
+    private fun openFolderPicker() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+            putExtra("android.content.extra.SHOW_ADVANCED", true)
+            putExtra("android.content.extra.FANCY", true)
+        }
+        startActivityForResult(intent, reqOpenFolder)
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (resultCode != RESULT_OK || data == null) return
+        when (requestCode) {
+            reqOpenFolder -> {
+                val treeUri = data.data ?: return
+                currentDir = DocumentFile.fromTreeUri(this, treeUri)
+                selected.clear()
+                refreshList()
+            }
+            reqExtractZip -> {
+                val uri = data.data ?: return
+                extractZip(uri)
+            }
+        }
+    }
+
+    private fun navigateInto(dir: DocumentFile) {
+        currentDir = dir
+        selected.clear()
+        refreshList()
+    }
+
+    private fun refreshList() {
+        val dir = currentDir
+        if (dir == null) {
+            tvEmpty.visibility = android.view.View.VISIBLE
+            fileList.visibility = android.view.View.GONE
+            tvPath.text = ""
+            return
+        }
+        val files = dir.listFiles().sortedWith(compareBy<DocumentFile> { !it.isDirectory }.thenBy { it.name })
+        tvPath.text = dir.name ?: "/"
+        tvEmpty.visibility = if (files.isEmpty()) android.view.View.VISIBLE else android.view.View.GONE
+        fileList.visibility = if (files.isEmpty()) android.view.View.GONE else android.view.View.VISIBLE
+        adapter = FileAdapter(this, files, selected)
+        fileList.adapter = adapter
+    }
+
+    // ---------- Abrir arquivo ----------
+    private fun openFile(file: DocumentFile) {
+        val name = file.name ?: return
+        val mime = file.type
+        val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(currentDirUri(file), mime)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        try {
+            startActivity(Intent.createChooser(viewIntent, "Abrir com"))
+        } catch (e: Exception) {
+            // fallback: ler como texto se possível
+            Toast.makeText(this, "Não foi possível abrir: ${e.message}", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun currentDirUri(file: DocumentFile): Uri {
+        // DocumentFile.getUri() dá o URI para grant
+        return file.uri
+    }
+
+    // ---------- ZIP ----------
+    private fun compressSelected() {
+        val dir = currentDir ?: run { toast("Abra uma pasta primeiro"); return }
+        val filesToZip = dir.listFiles().filter { !it.isDirectory && selected.contains(it.name) }
+        if (filesToZip.isEmpty()) { toast("Selecione ao menos um arquivo"); return }
+        toast("Comprimindo...")
+        Thread {
+            try {
+                val outFile = File(cacheDir, "zeus-${System.currentTimeMillis()}.zip")
+                ZipOutputStream(FileOutputStream(outFile)).use { zos ->
+                    for (f in filesToZip) {
+                        val name = f.name ?: continue
+                        zos.putNextEntry(ZipEntry(name))
+                        contentResolver.openInputStream(f.uri)?.use { it.copyTo(zos) }
+                        zos.closeEntry()
+                    }
+                }
+                runOnUiThread {
+                    shareFile(outFile, "application/zip")
+                    toast("ZIP criado")
+                }
+            } catch (e: Exception) {
+                runOnUiThread { toast("Erro: ${e.message}") }
+            }
+        }.start()
+    }
+
+    private fun pickZipToExtract() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            type = "application/zip"
+            addCategory(Intent.CATEGORY_OPENABLE)
+        }
+        startActivityForResult(intent, reqExtractZip)
+    }
+
+    private fun extractZip(uri: Uri) {
+        toast("Extraindo...")
+        Thread {
+            try {
+                val outDir = File(getExternalFilesDir(null), "zeus-extracted")
+                outDir.mkdirs()
+                contentResolver.openInputStream(uri)?.use { input ->
+                    ZipInputStream(input).use { zis ->
+                        var entry: ZipEntry? = zis.nextEntry
+                        while (entry != null) {
+                            val outFile = File(outDir, entry.name)
+                            if (entry.isDirectory) {
+                                outFile.mkdirs()
+                            } else {
+                                outFile.parentFile?.mkdirs()
+                                FileOutputStream(outFile).use { zis.copyTo(it) }
+                            }
+                            zis.closeEntry()
+                            entry = zis.nextEntry
+                        }
+                    }
+                }
+                runOnUiThread { toast("Extraído para ${outDir.absolutePath}") }
+            } catch (e: Exception) {
+                runOnUiThread { toast("Erro: ${e.message}") }
+            }
+        }.start()
+    }
+
+    // ---------- Compartilhar ----------
+    private fun shareFile(file: File, mime: String) {
+        val uri = androidx.core.content.FileProvider.getUriForFile(
+            this, "$packageName.fileprovider", file)
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = mime
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startActivity(Intent.createChooser(intent, "Compartilhar"))
+    }
+
+    private fun toast(msg: String) {
+        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+    }
+}
+
+// ---------- Adapter ----------
+class FileEntry(val file: DocumentFile) {
+    val isDirectory: Boolean get() = file.isDirectory
+    val name: String get() = file.name ?: "?"
+    val size: Long get() = if (isDirectory) 0 else file.length()
+}
+
+class FileAdapter(
+    private val context: MainActivity,
+    private val files: List<DocumentFile>,
+    private val selected: MutableSet<String>
+) : BaseAdapter() {
+
+    private val entries = files.map { FileEntry(it) }
+
+    override fun getCount() = entries.size
+    override fun getItem(position: Int) = entries[position]
+    override fun getItemId(position: Int) = position.toLong()
+
+    override fun getView(position: Int, convertView: android.view.View?, parent: android.view.ViewGroup?): android.view.View {
+        val view = convertView ?: android.view.LayoutInflater.from(context)
+            .inflate(R.layout.item_file, parent, false)
+        val entry = getItem(position)
+        view.findViewById<TextView>(R.id.tvName).text = entry.name
+        view.findViewById<TextView>(R.id.tvMeta).text =
+            if (entry.isDirectory) "Pasta" else formatSize(entry.size)
+        view.findViewById<TextView>(R.id.ivIcon).text = if (entry.isDirectory) "📁" else "📄"
+        val chk = view.findViewById<CheckBox>(R.id.chkSelect)
+        chk.visibility = if (entry.isDirectory) android.view.View.GONE else android.view.View.VISIBLE
+        chk.isChecked = selected.contains(entry.name)
+        chk.setOnCheckedChangeListener { _, isChecked ->
+            if (isChecked) selected.add(entry.name) else selected.remove(entry.name)
+        }
+        return view
+    }
+
+    private fun formatSize(bytes: Long): String {
+        if (bytes < 1024) return "$bytes B"
+        if (bytes < 1024 * 1024) return "%.1f KB".format(bytes / 1024.0)
+        if (bytes < 1024 * 1024 * 1024) return "%.1f MB".format(bytes / 1024.0 / 1024.0)
+        return "%.2f GB".format(bytes / 1024.0 / 1024.0 / 1024.0)
+    }
+}
