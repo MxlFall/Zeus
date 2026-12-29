@@ -32,9 +32,8 @@ object TgaReader {
             val imageType = buffer.get().toInt() and 0xFF
 
             // Color map spec (5 bytes)
-            buffer.get Short@ // first index
-            buffer.getShort()
-            buffer.get() // length
+            buffer.getShort() // first index
+            buffer.getShort() // length
             buffer.get() // size
 
             // Image spec
