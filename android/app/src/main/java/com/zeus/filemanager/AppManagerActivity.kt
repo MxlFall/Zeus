@@ -1,11 +1,14 @@
 package com.zeus.filemanager
 
+import android.app.usage.StorageStatsManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
+import android.os.Process
 import android.view.View
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
@@ -20,7 +23,8 @@ class AppManagerActivity : AppCompatActivity() {
         val label: String,
         val packageName: String,
         val versionName: String,
-        val isSystem: Boolean
+        val isSystem: Boolean,
+        var size: Long = -1 // -1 = desconhecido
     )
 
     private lateinit var listView: ListView
@@ -45,6 +49,14 @@ class AppManagerActivity : AppCompatActivity() {
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
 
+        // Hint sobre uso de StorageStatsManager (tamanho de pacotes)
+        val usageHint = TextView(this).apply {
+            text = "Para ver o tamanho dos apps, habilite 'Acesso de uso' nas configurações do sistema."
+            textSize = 12f
+            setPadding(0, 0, 0, 8)
+        }
+        root.addView(usageHint)
+
         installBtn.setOnClickListener { pickApk() }
         listView.setOnItemClickListener { _, _, pos, _ ->
             val app = apps[pos]
@@ -55,6 +67,28 @@ class AppManagerActivity : AppCompatActivity() {
             }
         }
         refreshList()
+    }
+
+    // Tamaño de um pacote via StorageStatsManager (Android 11+).
+    // Retorna -1 se não disponível (falta de permission de usage access ou exceção).
+    private fun getPackageSize(packageName: String): Long {
+        return try {
+            val statsManager = getSystemService(Context.STORAGE_STATS_SERVICE) as StorageStatsManager
+            val stats = statsManager.queryStatsForPackage(packageName, 0)
+            stats.totalBytes
+        } catch (e: SecurityException) {
+            -1L // sem permission de usage access
+        } catch (e: Exception) {
+            -1L
+        }
+    }
+
+    private fun formatSize(bytes: Long): String {
+        if (bytes < 0) return "tamanho desconhecido"
+        if (bytes < 1024) return "$bytes B"
+        if (bytes < 1024 * 1024) return "%.1f KB".format(bytes / 1024.0)
+        if (bytes < 1024 * 1024 * 1024) return "%.1f MB".format(bytes / 1024.0 / 1024.0)
+        return "%.2f GB".format(bytes / 1024.0 / 1024.0 / 1024.0)
     }
 
     private fun refreshList() {
@@ -71,6 +105,16 @@ class AppManagerActivity : AppCompatActivity() {
             )
         }.sortedBy { it.label.lowercase() }
 
+        renderAdapter()
+
+        // Calcula tamanhos em background (StorageStatsManager pode ser lento)
+        Thread {
+            apps.forEach { app -> app.size = getPackageSize(app.packageName) }
+            runOnUiThread { renderAdapter() }
+        }.start()
+    }
+
+    private fun renderAdapter() {
         listView.adapter = object : BaseAdapter() {
             override fun getCount() = apps.size
             override fun getItem(p: Int) = apps[p]
@@ -87,8 +131,9 @@ class AppManagerActivity : AppCompatActivity() {
                     textSize = 16f
                     setTypeface(null, Typeface.BOLD)
                 })
+                val sizeText = if (app.size >= 0) formatSize(app.size) else "calculando..."
                 row.addView(TextView(context).apply {
-                    text = "${app.packageName} • v${app.versionName}"
+                    text = "${app.packageName} • v${app.versionName} • $sizeText"
                     textSize = 12f
                 })
                 return row
