@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#2563eb">
+  <title>Zeus — File Manager</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="assets/icon-192.png">
+  <link rel="apple-touch-icon" href="assets/icon-192.png">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-left">
+      <img src="assets/icon-192.png" alt="Zeus" class="app-icon">
+      <h1>Zeus</h1>
+    </div>
+    <div class="header-actions">
+      <button id="btn-open-folder" class="btn btn-primary" title="Abrir pasta">
+        <span aria-hidden="true">📂</span> Abrir Pasta
+      </button>
+      <button id="btn-theme" class="btn btn-icon" title="Alternar tema" aria-label="Alternar tema">
+        <span id="theme-icon" aria-hidden="true">🌙</span>
+      </button>
+    </div>
+  </header>
+
+  <nav class="breadcrumb" id="breadcrumb" aria-label="Caminho atual">
+    <span class="crumb-root">Zeus</span>
+  </nav>
+
+  <main class="app-main">
+    <div id="empty-state" class="empty-state">
+      <div class="empty-icon">🗂️</div>
+      <h2>Bem-vindo ao Zeus</h2>
+      <p>Abra uma pasta para navegar pelos seus arquivos.</p>
+      <button id="btn-open-folder-2" class="btn btn-primary btn-lg">📂 Escolher Pasta</button>
+      <p class="hint">No Chrome/Edge use o seletor de pastas. Em outros browsers, selecione uma pasta.</p>
+      <input type="file" id="fallback-directory" webkitdirectory directory multiple hidden>
+    </div>
+
+    <div id="file-view" class="file-view" hidden>
+      <div class="file-toolbar">
+        <button id="btn-zip-selected" class="btn" title="Comprimir selecionados em ZIP">🗜️ ZIP</button>
+        <button id="btn-extract" class="btn" title="Extrair arquivo ZIP">📦 Extrair</button>
+        <span id="file-count" class="file-count"></span>
+      </div>
+      <ul id="file-list" class="file-list" role="list"></ul>
+    </div>
+  </main>
+
+  <!-- Modal de Visualizador -->
+  <div id="viewer-modal" class="modal" hidden>
+    <div class="modal-content modal-viewer">
+      <div class="modal-header">
+        <h3 id="viewer-title">Visualizar</h3>
+        <button class="btn btn-icon modal-close" data-close="viewer-modal" aria-label="Fechar">✕</button>
+      </div>
+      <div id="viewer-body" class="viewer-body"></div>
+    </div>
+  </div>
+
+  <!-- Modal ZIP -->
+  <div id="zip-modal" class="modal" hidden>
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3 id="zip-title">ZIP</h3>
+        <button class="btn btn-icon modal-close" data-close="zip-modal" aria-label="Fechar">✕</button>
+      </div>
+      <div id="zip-body" class="zip-body"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <input type="file" id="fallback-zip-input" accept=".zip,application/zip" hidden>
+
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
