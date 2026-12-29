@@ -10,7 +10,8 @@ equivalentes ao RS File Manager (código 100% original).
 - **Visualizadores** — abre imagem/texto/PDF com apps externos via Intent
 - **Themes** — claro/escuro/sistema (DayNight)
 - **🔒 Vault/Cofre** — criptografia AES-GCM com Android Keystore
-- **FTP Client** — FTP/FTPS básico (Apache Commons Net); SFTP requer biblioteca adicional
+- **FTP Client** — FTP/FTPS (Apache Commons Net)
+- **SFTP Client** — SSH File Transfer (JSch), senha ou chave privada
 - **Root Helper** — executa comandos como root via `su` (requer dispositivo root)
 
 ## Requisitos
@@ -50,6 +51,7 @@ android/
         VaultActivity.kt   # UI do cofre
         Vault.kt           # crypto AES-GCM (Keystore)
         FtpClient.kt       # cliente FTP/FTPS
+        SftpClient.kt      # cliente SFTP (JSch)
         RootHelper.kt      # comandos root via su
       res/
         layout/ values/ values-night/ drawable/ xml/
@@ -60,8 +62,8 @@ android/
 - **Não compilado neste ambiente** (sem Android SDK). O código segue padrões padrão,
   mas pode exigir pequenos ajustes no Android Studio.
 - Root Helper requer dispositivo com root e binário `su` disponível.
-- SFTP não está incluido (requer JSch ou library similar); FTP/FTPS estão.
-- Cloud (Google Drive/Dropbox) requer OAuth e APIs — não incluido nesta base.
+- Cloud (Google Drive/Dropbox) requer OAuth e client IDs do usuário — não incluido nesta base.
+- App Manager e Cast/TV não incluidos.
 
 ## Licença
 
