@@ -92,6 +92,133 @@ class PsdReader {
         }
     }
 
+    // ---------- Layers ----------
+
+    data class PsdLayer(
+        val name: String,
+        val top: Int, val left: Int, val bottom: Int, val right: Int,
+        val visible: Boolean,
+        val opacity: Int,
+        val bitmap: Bitmap? // renderizado (pode ser null se não suportado)
+    )
+
+    private data class ChannelInfo(val id: Int, val dataLength: Int)
+    private data class LayerRecord(
+        val top: Int, val left: Int, val bottom: Int, val right: Int,
+        val channels: List<ChannelInfo>,
+        val blendKey: String,
+        val opacity: Int,
+        val flags: Int
+    )
+
+    // Lê as layers do PSD. Retorna lista de layers com bitmap renderizado.
+    fun readLayers(file: File): List<PsdLayer> {
+        DataInputStream(FileInputStream(file)).use { dis ->
+            // Pula header
+            val signature = ByteArray(4); dis.readFully(signature)
+            if (String(signature) != "8BPS") return emptyList()
+            dis.readUnsignedShort(); dis.skipBytes(6)
+            val channels = dis.readUnsignedShort()
+            val height = dis.readInt()
+            val width = dis.readInt()
+            val depth = dis.readUnsignedShort()
+            dis.readUnsignedShort() // mode
+            if (depth != 8) return emptyList()
+
+            // Pula Color Mode Data e Image Resources
+            dis.skipBytes(dis.readInt())
+            dis.skipBytes(dis.readInt())
+
+            // Layer and Mask Information
+            val layerMaskLen = dis.readInt()
+            if (layerMaskLen <= 0) return emptyList()
+            val layerMaskEnd = dis.available() // não confiável; usamos leitura sequencial
+
+            // Layer info
+            val layerInfoLen = dis.readInt()
+            if (layerInfoLen <= 0) return emptyList()
+            var layerCount = dis.readShort().toInt()
+            val compositeIsFirst = layerCount < 0
+            if (layerCount < 0) layerCount = -layerCount
+
+            val records = mutableListOf<LayerRecord>()
+            repeat(layerCount) {
+                val top = dis.readInt()
+                val left = dis.readInt()
+                val bottom = dis.readInt()
+                val right = dis.readInt()
+                val numChannels = dis.readUnsignedShort()
+                val chans = mutableListOf<ChannelInfo>()
+                repeat(numChannels) {
+                    val id = dis.readShort().toInt()
+                    val len = dis.readInt()
+                    chans.add(ChannelInfo(id, len))
+                }
+                val blendSig = ByteArray(4); dis.readFully(blendSig)
+                val blendKey = ByteArray(4); dis.readFully(blendKey)
+                val opacity = dis.readUnsignedByte()
+                dis.readUnsignedByte() // clipping
+                val flags = dis.readUnsignedByte()
+                dis.readUnsignedByte() // filler
+                val extraLen = dis.readInt()
+                // Lê extra data (layer name etc.) — pulamos por agora
+                if (extraLen > 0) dis.skipBytes(extraLen)
+                val blend = String(blendKey)
+                records.add(LayerRecord(top, left, bottom, right, chans, blend, opacity, flags))
+            }
+
+            // Channel image data: para cada layer, para cada channel
+            val layers = mutableListOf<PsdLayer>()
+            for (rec in records) {
+                val w = rec.right - rec.left
+                val h = rec.bottom - rec.top
+                if (w <= 0 || h <= 0) { layers.add(PsdLayer("", rec.top, rec.left, rec.bottom, rec.right, false, rec.opacity, null)); continue }
+                // Lê os dados de cada channel deste layer
+                val channelPixels = Array(rec.channels.size) { ByteArray(w * h) }
+                for (ci in rec.channels.indices) {
+                    val compression = dis.readUnsignedShort()
+                    if (compression == 0) {
+                        dis.readFully(channelPixels[ci])
+                    } else if (compression == 1) {
+                        for (y in 0 until h) {
+                            val compressedLen = dis.readUnsignedShort()
+                            val compressed = ByteArray(compressedLen)
+                            dis.readFully(compressed)
+                            val row = packbitsDecode(compressed, w)
+                            System.arraycopy(row, 0, channelPixels[ci], y * w, w)
+                        }
+                    } else {
+                        // ZIP não suportado; pula os dados
+                        break
+                    }
+                }
+                // Monta bitmap do layer (RGB + alpha se houver)
+                val bmp = if (w > 0 && h > 0) Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888) else null
+                if (bmp != null) {
+                    val px = IntArray(w * h)
+                    fun ch(idx: Int): ByteArray = if (idx < channelPixels.size) channelPixels[idx] else ByteArray(w * h)
+                    // Mapeia channel IDs: -1=transparência, 0=red,1=green,2=blue
+                    val rCh = rec.channels.indexOfFirst { it.id == 0 }
+                    val gCh = rec.channels.indexOfFirst { it.id == 1 }
+                    val bCh = rec.channels.indexOfFirst { it.id == 2 }
+                    val aCh = rec.channels.indexOfFirst { it.id == -1 }
+                    for (i in 0 until w * h) {
+                        val r = if (rCh >= 0) ch(rCh)[i].toInt() and 0xFF else 0
+                        val g = if (gCh >= 0) ch(gCh)[i].toInt() and 0xFF else 0
+                        val b = if (bCh >= 0) ch(bCh)[i].toInt() and 0xFF else 0
+                        val a = if (aCh >= 0) ch(aCh)[i].toInt() and 0xFF else 0xFF
+                        px[i] = Color.argb(a, r, g, b)
+                    }
+                    bmp.setPixels(px, 0, w, 0, 0, w, h)
+                }
+                // Nome do layer: lê do extra data? Por simplicidade, usa blend key + índice
+                val visible = (rec.flags and 0x02) != 0 || rec.flags == 0 // bit 1 = visível (aprox)
+                layers.add(PsdLayer("Layer", rec.top, rec.left, rec.bottom, rec.right, visible, rec.opacity, bmp))
+            }
+            return layers
+        }
+    }
+
     // Decodifica PackBits RLE para uma linha de largura width.
     private fun packbitsDecode(compressed: ByteArray, width: Int): ByteArray {
         val out = ByteArray(width)
