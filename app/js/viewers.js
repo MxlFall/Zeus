@@ -22,7 +22,7 @@ export function getViewerType(name) {
 }
 
 export function iconFor(name, kind) {
-  if (kind === 'directory') return '📁';
+  if (kind === 'directory') return folderEmoji(name);
   const t = getViewerType(name);
   switch (t) {
     case 'image': return '🖼️';
@@ -34,6 +34,34 @@ export function iconFor(name, kind) {
       if (name.toLowerCase().endsWith('.zip')) return '🗜️';
       if (name.toLowerCase().endsWith('.apk')) return '📱';
       return '📄';
+  }
+}
+
+// Emoji específico para pastas conhecidas (estilo RS)
+const FOLDER_EMOJI = {
+  android: '🤖', dcim: '📷', download: '⬇️', movies: '🎬', music: '🎵',
+  pictures: '🖼️', documents: '📄', document: '📄', miui: '🎨', pictures: '🖼️',
+};
+export function folderEmoji(name) {
+  const key = name.toLowerCase();
+  for (const k in FOLDER_EMOJI) if (key.includes(k)) return FOLDER_EMOJI[k];
+  return '📁';
+}
+
+// Cor de fundo do thumb por categoria (estilo RS)
+export function thumbColor(name, kind) {
+  if (kind === 'directory') return 'folder'; // gradiente azul
+  const t = getViewerType(name);
+  const lower = name.toLowerCase();
+  if (lower.endsWith('.zip') || lower.endsWith('.rar') || lower.endsWith('.7z')) return '#10b981';
+  if (lower.endsWith('.apk')) return '#22c55e';
+  switch (t) {
+    case 'image': return '#8b5cf6';
+    case 'video': return '#ec4899';
+    case 'audio': return '#f59e0b';
+    case 'pdf': return '#ef4444';
+    case 'text': return '#3b82f6';
+    default: return '#6b7280';
   }
 }
 
