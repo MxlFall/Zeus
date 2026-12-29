@@ -595,7 +595,7 @@ class FileEntry(val file: DocumentFile) {
 }
 
 class FileAdapter(
-    private val context: MainActivity,
+    private val context: android.content.Context,
     private val files: List<DocumentFile>,
     private val selected: MutableSet<String>
 ) : BaseAdapter() {
